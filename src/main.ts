@@ -411,11 +411,25 @@ async function init() {
     btn.addEventListener('click', () => btn.blur());
   });
 
+  const isLightsPanelOpen = () =>
+    Object.hasOwn(HTMLElement.prototype, 'popover')
+      ? lightsPanel.matches(':popover-open')
+      : lightsPanel.classList.contains(':popover-open');
+
   // 6. Flight, FPV Ring Game, Elevated Micro-Kart Race Mode & Adaptive Mobile/Gyro Controls
   const audio = new DroneAudio();
   const fpvGame = new FpvRingGame(scene, audio);
   const raceMode = new RoomRaceMode(scene);
-  const input = new DroneInputManager(canvas);
+  const input = new DroneInputManager(
+    canvas,
+    () =>
+      flying &&
+      vehicleMode === 'drone' &&
+      !settingsDialog.open &&
+      !finishOverlayShown &&
+      !isLightsPanelOpen(),
+    (clientX, clientY) => raycastRoomTarget(clientX, clientY) !== null,
+  );
   const physics = new DronePhysics();
   physics.setColliders(colliders);
   physics.reset();
@@ -590,6 +604,7 @@ async function init() {
 
   canvas.addEventListener('pointerup', (e) => {
     if (e.button !== 0 || !flying || settingsDialog.open || finishOverlayShown) return;
+    if (e.pointerType === 'mouse' && input.wasMouseDrag()) return;
     const moved = Math.hypot(e.clientX - tapDownX, e.clientY - tapDownY);
     if (moved > 8 || performance.now() - tapDownTime > 380) return;
     const hitType = raycastRoomTarget(e.clientX, e.clientY);
@@ -600,7 +615,7 @@ async function init() {
 
   if (canHoverDesktop) {
     canvas.addEventListener('pointermove', (e) => {
-      if (e.buttons !== 0 || !flying || settingsDialog.open) return;
+      if (e.buttons !== 0 || !flying || settingsDialog.open || document.pointerLockElement === canvas) return;
       const now = performance.now();
       if (now - lastHoverCheck < 75) return;
       lastHoverCheck = now;
@@ -660,6 +675,7 @@ async function init() {
   const enterRaceMode = async () => {
     if (raceLoading) return;
     raceLoading = true;
+    input.releasePointerLock();
     stopGameRound();
     audio.setDroneSilent(true);
     btnVehicle.textContent = '⏳ Загрузка трассы...';
@@ -796,6 +812,7 @@ async function init() {
   // Native <dialog> Settings Modal
   const settingsDialog = document.getElementById('settings-dialog') as HTMLDialogElement;
   document.getElementById('btn-settings')!.addEventListener('click', () => {
+    input.releasePointerLock();
     syncSettingsUi();
     settingsDialog.showModal();
   });

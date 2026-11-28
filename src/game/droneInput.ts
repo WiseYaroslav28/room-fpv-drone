@@ -41,8 +41,20 @@ export class DroneInputManager {
   private prevResetBtn = false;
   private prevVrBtn = false;
 
-  // Smooth mouse & single-finger touch drag look/yaw (uses clientX/Y deltas so mobile browsers work cleanly!)
-  private dragging = false;
+  // Smooth mouse drag with Pointer Lock (keeps OS cursor frozen in place & never escapes onto a 2nd monitor!)
+  // plus single-finger touch drag fallback using clientX/Y deltas for mobile browsers.
+  private canvas: HTMLCanvasElement;
+  private allowPointerLock: () => boolean;
+  private isInteractiveTarget: (clientX: number, clientY: number) => boolean;
+  private mouseDragging = false;
+  private mouseDragButton = -1;
+  private pointerLockRequested = false;
+  private wasLockedThisDrag = false;
+  private skipLockedTransitionMove = false;
+  private dragTotalTravel = 0;
+  private lastGestureWasDrag = false;
+
+  private touchDragging = false;
   private dragPointerId: number | null = null;
   private lastDragX = 0;
   private lastDragY = 0;
@@ -53,28 +65,107 @@ export class DroneInputManager {
   public connectedGamepadName = '';
   public rawAxes: number[] = [];
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    allowPointerLock: () => boolean = () => true,
+    isInteractiveTarget: (clientX: number, clientY: number) => boolean = () => false,
+  ) {
+    this.canvas = canvas;
+    this.allowPointerLock = allowPointerLock;
+    this.isInteractiveTarget = isInteractiveTarget;
     this.config = this.loadConfig();
 
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', () => {
       this.keys.clear();
-      this.dragging = false;
+      this.endMouseDrag();
+      this.touchDragging = false;
       this.dragPointerId = null;
     });
 
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === this.canvas;
+      if (locked) {
+        if (!this.mouseDragging) {
+          // Button was already released before async pointer lock resolved -> unlock immediately
+          this.releasePointerLock();
+          return;
+        }
+        this.wasLockedThisDrag = true;
+        this.skipLockedTransitionMove = true;
+      } else {
+        this.pointerLockRequested = false;
+        this.skipLockedTransitionMove = false;
+      }
+    });
+
+    // Prevent context menu so right-button drag also locks & steers smoothly
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
     canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') {
+        if (e.button !== 0 && e.button !== 2) return;
+        this.mouseDragging = true;
+        this.mouseDragButton = e.button;
+        this.lastDragX = e.clientX;
+        this.lastDragY = e.clientY;
+        this.dragTotalTravel = 0;
+        this.pointerLockRequested = false;
+        this.wasLockedThisDrag = false;
+        this.lastGestureWasDrag = false;
+        // Lock immediately on pointerdown (0px OS cursor drift, valid user gesture in Chrome/Edge/Firefox/Safari!)
+        // EXCEPT when pressing LMB directly over a clickable 3D device (TV/Aquarium/Light Switch),
+        // where we defer lock until >= 3px drag so short clicks toggle devices with zero cursor flicker!
+        if (e.button === 2 || !this.isInteractiveTarget(e.clientX, e.clientY)) {
+          this.tryRequestPointerLock();
+        }
+        return;
+      }
       if (e.button === 0 && this.dragPointerId === null) {
-        this.dragging = true;
+        this.touchDragging = true;
         this.dragPointerId = e.pointerId;
         this.lastDragX = e.clientX;
         this.lastDragY = e.clientY;
         canvas.setPointerCapture(e.pointerId);
       }
     });
-    canvas.addEventListener('pointermove', (e) => {
-      if (!this.dragging || e.pointerId !== this.dragPointerId) return;
+
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') {
+        if (!this.mouseDragging) return;
+        if (e.buttons === 0) {
+          this.endMouseDrag();
+          return;
+        }
+        if (document.pointerLockElement === this.canvas) {
+          if (this.skipLockedTransitionMove) {
+            this.skipLockedTransitionMove = false;
+            if (Math.abs(e.movementX) > 80 || Math.abs(e.movementY) > 80) return;
+          }
+          const dx = e.movementX;
+          const dy = e.movementY;
+          if (Math.abs(dx) < 250 && Math.abs(dy) < 250) {
+            this.mouseDx += dx;
+            this.mouseDy += dy;
+            this.dragTotalTravel += Math.hypot(dx, dy);
+          }
+        } else {
+          const dx = e.clientX - this.lastDragX;
+          const dy = e.clientY - this.lastDragY;
+          this.lastDragX = e.clientX;
+          this.lastDragY = e.clientY;
+          this.mouseDx += dx;
+          this.mouseDy += dy;
+          this.dragTotalTravel += Math.hypot(dx, dy);
+          if (this.dragTotalTravel >= 3) {
+            this.tryRequestPointerLock();
+          }
+        }
+        return;
+      }
+
+      if (!this.touchDragging || e.pointerId !== this.dragPointerId) return;
       const dx = e.clientX - this.lastDragX;
       const dy = e.clientY - this.lastDragY;
       this.lastDragX = e.clientX;
@@ -82,13 +173,79 @@ export class DroneInputManager {
       this.mouseDx += dx;
       this.mouseDy += dy;
     });
-    const endDrag = (e: PointerEvent) => {
+
+    const onMouseRelease = (e: PointerEvent | MouseEvent) => {
+      if ('pointerType' in e && e.pointerType !== 'mouse') return;
+      if (!this.mouseDragging) return;
+      if (e.button === this.mouseDragButton || e.buttons === 0) {
+        this.endMouseDrag();
+      }
+    };
+    window.addEventListener('pointerup', onMouseRelease);
+    window.addEventListener('mouseup', onMouseRelease);
+
+    const endTouchDrag = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') return;
       if (e.pointerId !== this.dragPointerId) return;
-      this.dragging = false;
+      this.touchDragging = false;
       this.dragPointerId = null;
     };
-    canvas.addEventListener('pointerup', endDrag);
-    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('pointerup', endTouchDrag);
+    canvas.addEventListener('pointercancel', endTouchDrag);
+  }
+
+  private tryRequestPointerLock(): void {
+    if (this.pointerLockRequested || !this.allowPointerLock()) return;
+    if (document.pointerLockElement === this.canvas) {
+      this.wasLockedThisDrag = true;
+      return;
+    }
+    if (typeof this.canvas.requestPointerLock !== 'function') return;
+    this.pointerLockRequested = true;
+    const lockWithFallback = () => {
+      if (!this.mouseDragging) return;
+      try {
+        const res = this.canvas.requestPointerLock() as unknown as Promise<void> | void;
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch {
+        // Fallback delta steering remains active
+      }
+    };
+    try {
+      const req = this.canvas.requestPointerLock as (opts?: { unadjustedMovement?: boolean }) => Promise<void> | void;
+      const res = req.call(this.canvas, { unadjustedMovement: true });
+      if (res && typeof res.catch === 'function') {
+        res.catch(lockWithFallback);
+      }
+    } catch {
+      lockWithFallback();
+    }
+  }
+
+  public releasePointerLock(): void {
+    if (document.pointerLockElement === this.canvas && typeof document.exitPointerLock === 'function') {
+      try {
+        document.exitPointerLock();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private endMouseDrag(): void {
+    if (!this.mouseDragging) return;
+    this.lastGestureWasDrag = this.wasLockedThisDrag || this.dragTotalTravel >= 6;
+    this.mouseDragging = false;
+    this.mouseDragButton = -1;
+    this.pointerLockRequested = false;
+    this.wasLockedThisDrag = false;
+    this.skipLockedTransitionMove = false;
+    this.releasePointerLock();
+  }
+
+  /** True if the current/just-finished mouse gesture was a steering drag (not a short 3D object click). */
+  public wasMouseDrag(): boolean {
+    return this.wasLockedThisDrag || this.dragTotalTravel >= 6 || this.lastGestureWasDrag;
   }
 
   private loadConfig(): DroneGamepadConfig {
