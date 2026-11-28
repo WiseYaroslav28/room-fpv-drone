@@ -115,29 +115,42 @@ async function init() {
   tvSpotLight.shadow.camera.far = 5.2;
   scene.add(tvSpotLight, tvSpotLight.target);
 
-  // Shadow-casting Directional SpotLights emerging strictly OUT of Aquarium Front (+Z) & Left (-X) glass!
-  // Solid opaque wooden cabinet top (AqCab_Top) casts a REAL dark shadow -> ZERO light bleeds down into the open shelf niche!
-  const aquariumFrontSpot = new THREE.SpotLight(0xaef7c6, 0.42, 3.2, Math.PI * 0.44, 0.78, 1.65);
-  aquariumFrontSpot.position.set(1.855, 1.00, -1.11);
-  aquariumFrontSpot.target.position.set(1.855, 0.90, 1.25);
+  // Shadow-casting Directional SpotLights emerging from inside the glowing water tank out ALL THREE glass sides
+  // (Front +Z, Left -X toward white door, Right +X toward power strip/adapters & Qbrick toolboxes)!
+  // Tight near-planes (0.03–0.05m) & normalBias < shelf thickness ensure AqCab_Top + Aquarium_BotRim are NEVER clipped
+  // out of the shadow frustum -> 100% opaque wooden shelf & pitch-dark open basket niche underneath!
+  const aquariumFrontSpot = new THREE.SpotLight(0xaef7c6, 0.42, 3.2, Math.PI * 0.39, 0.78, 1.65);
+  aquariumFrontSpot.position.set(1.855, 0.995, -1.22);
+  aquariumFrontSpot.target.position.set(1.855, 0.95, 1.25);
   aquariumFrontSpot.castShadow = true;
   aquariumFrontSpot.shadow.mapSize.set(1024, 1024);
-  aquariumFrontSpot.shadow.bias = -0.0015;
-  aquariumFrontSpot.shadow.normalBias = 0.022;
-  aquariumFrontSpot.shadow.camera.near = 0.14;
+  aquariumFrontSpot.shadow.bias = -0.0012;
+  aquariumFrontSpot.shadow.normalBias = 0.014;
+  aquariumFrontSpot.shadow.camera.near = 0.04;
   aquariumFrontSpot.shadow.camera.far = 3.2;
   scene.add(aquariumFrontSpot, aquariumFrontSpot.target);
 
-  const aquariumLeftSpot = new THREE.SpotLight(0xaef7c6, 0.30, 2.4, Math.PI * 0.44, 0.78, 1.70);
-  aquariumLeftSpot.position.set(1.655, 1.00, -1.24);
-  aquariumLeftSpot.target.position.set(0.35, 0.96, -1.12);
+  const aquariumLeftSpot = new THREE.SpotLight(0xaef7c6, 0.30, 2.4, Math.PI * 0.40, 0.78, 1.70);
+  aquariumLeftSpot.position.set(1.78, 0.995, -1.245);
+  aquariumLeftSpot.target.position.set(0.35, 0.97, -1.12);
   aquariumLeftSpot.castShadow = true;
   aquariumLeftSpot.shadow.mapSize.set(1024, 1024);
-  aquariumLeftSpot.shadow.bias = -0.0018;
-  aquariumLeftSpot.shadow.normalBias = 0.028;
-  aquariumLeftSpot.shadow.camera.near = 0.14;
+  aquariumLeftSpot.shadow.bias = -0.0015;
+  aquariumLeftSpot.shadow.normalBias = 0.020;
+  aquariumLeftSpot.shadow.camera.near = 0.05;
   aquariumLeftSpot.shadow.camera.far = 2.4;
   scene.add(aquariumLeftSpot, aquariumLeftSpot.target);
+
+  const aquariumRightSpot = new THREE.SpotLight(0xaef7c6, 0.34, 2.6, Math.PI * 0.39, 0.74, 1.55);
+  aquariumRightSpot.position.set(1.90, 0.995, -1.245);
+  aquariumRightSpot.target.position.set(2.80, 0.96, -1.14);
+  aquariumRightSpot.castShadow = true;
+  aquariumRightSpot.shadow.mapSize.set(1024, 1024);
+  aquariumRightSpot.shadow.bias = -0.0012;
+  aquariumRightSpot.shadow.normalBias = 0.014;
+  aquariumRightSpot.shadow.camera.near = 0.03;
+  aquariumRightSpot.shadow.camera.far = 2.6;
+  scene.add(aquariumRightSpot, aquariumRightSpot.target);
 
   // 3. Load Photo-Textured 3D Room, Colliders & Cinewhoop Drone in parallel!
   loadingStatus.textContent = 'Загрузка фото-комнаты и дрона...';
@@ -179,6 +192,7 @@ async function init() {
         obj.name === 'Floor_CapTowel' ||
         obj.name === 'TV_DisplayScreen' ||
         obj.name.startsWith('Aquarium_Glass') ||
+        obj.name === 'Aquarium_Core' ||
         obj.name === 'Aquarium_WaterTop' ||
         obj.name.startsWith('Chandelier_') ||
         obj.name.startsWith('Curtain_Sheer');
@@ -226,7 +240,13 @@ async function init() {
       ) {
         seenAquarium.add(mat);
         const onEmit =
-          obj.name === 'Aquarium_GlassLeft' ? 0.95 : obj.name === 'Aquarium_GlassFront' ? 0.72 : 0.76;
+          obj.name === 'Aquarium_GlassLeft'
+            ? 0.95
+            : obj.name === 'Aquarium_GlassRight'
+              ? 0.88
+              : obj.name === 'Aquarium_GlassFront'
+                ? 0.72
+                : 0.76;
         mat.emissiveIntensity = onEmit;
         aquariumMats.push({
           mat,
@@ -1028,11 +1048,12 @@ async function init() {
     // 2. Always animate subtle authentic Aquarium micro-bubbles & water caustic shimmer!
     aquariumLife.update(dt);
 
-    // Shadow-casting TV SpotLight & Aquarium Front/Left SpotLights (opaque furniture blocks light cleanly!)
+    // Shadow-casting TV SpotLight & Aquarium Front/Left/Right SpotLights (opaque furniture blocks light cleanly!)
     tvSpotLight.intensity = tvOn ? THREE.MathUtils.lerp(0.35, 3.8, nightAmt) : 0.0;
     const aqCaustic = aquariumLife.getCausticMultiplier();
     aquariumFrontSpot.intensity = aquariumOn ? THREE.MathUtils.lerp(0.38, 1.85, nightAmt) * aqCaustic : 0.0;
     aquariumLeftSpot.intensity = aquariumOn ? THREE.MathUtils.lerp(0.28, 1.35, nightAmt) * aqCaustic : 0.0;
+    aquariumRightSpot.intensity = aquariumOn ? THREE.MathUtils.lerp(0.32, 1.65, nightAmt) * aqCaustic : 0.0;
 
     // 3. Animate colorful Cyberpunk RGB Neon LEDs & independent Headlight on the miniature Cinewhoop Drone!
     const baseHue = (nowSec * 0.28) % 1.0;
