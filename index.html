@@ -54,16 +54,39 @@
         </div>
 
         <div class="hud-actions">
-          <div class="smart-switch-group" role="group" aria-label="Умный дом: освещение и приборы">
-            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-light" title="Включить / выключить свет и люстру (1)" aria-label="Свет и люстра">
-              <span aria-hidden="true">💡</span><span class="btn-text"> Свет</span>
+          <button type="button" class="pill-btn smart-btn smart-on" id="btn-lights-menu" popovertarget="lights-panel" title="Свет, ТВ, Аквариум и подсветка дрона (1–5)" aria-label="Меню света и подсветки">
+            <span aria-hidden="true">💡</span><span class="btn-text"> Свет ▾</span>
+          </button>
+          <div id="lights-panel" popover="auto" class="lights-popover" aria-label="Управление светом и устройствами">
+            <div class="lights-popover-title">Комната</div>
+            <button type="button" class="light-row-btn smart-on" id="btn-toggle-light" aria-pressed="true">
+              <span class="light-row-icon" aria-hidden="true">💡</span>
+              <span class="light-row-label">Свет и люстра <kbd>1</kbd></span>
+              <span class="light-row-pill">ВКЛ</span>
             </button>
-            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-tv" title="Включить / выключить телевизор (2)" aria-label="Телевизор">
-              <span aria-hidden="true">📺</span><span class="btn-text"> ТВ</span>
+            <button type="button" class="light-row-btn smart-on" id="btn-toggle-tv" aria-pressed="true">
+              <span class="light-row-icon" aria-hidden="true">📺</span>
+              <span class="light-row-label">Телевизор <kbd>2</kbd></span>
+              <span class="light-row-pill">ВКЛ</span>
             </button>
-            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-aquarium" title="Включить / выключить подсветку аквариума (3)" aria-label="Аквариум">
-              <span aria-hidden="true">🐠</span><span class="btn-text"> Аквариум</span>
+            <button type="button" class="light-row-btn smart-on" id="btn-toggle-aquarium" aria-pressed="true">
+              <span class="light-row-icon" aria-hidden="true">🐠</span>
+              <span class="light-row-label">Аквариум <kbd>3</kbd></span>
+              <span class="light-row-pill">ВКЛ</span>
             </button>
+            <hr class="lights-sep" />
+            <div class="lights-popover-title">Дрон</div>
+            <button type="button" class="light-row-btn smart-on" id="btn-toggle-drone-headlight" aria-pressed="true">
+              <span class="light-row-icon" aria-hidden="true">🔦</span>
+              <span class="light-row-label">Фара дрона <kbd>4</kbd></span>
+              <span class="light-row-pill">ВКЛ</span>
+            </button>
+            <button type="button" class="light-row-btn smart-on" id="btn-toggle-drone-neon" aria-pressed="true">
+              <span class="light-row-icon" aria-hidden="true">🌈</span>
+              <span class="light-row-label">Неон дрона <kbd>5</kbd></span>
+              <span class="light-row-pill">ВКЛ</span>
+            </button>
+            <div class="lights-popover-tip">Совет: можно кликать прямо по ТВ, аквариуму или выключателю на стене!</div>
           </div>
           <button type="button" class="pill-btn vehicle-btn" id="btn-vehicle-mode" title="Переключить: Дрон / Гоночки по комнате (T)" aria-label="Переключить дрон и гоночки">
             🏎️ <span id="vehicle-btn-label" class="btn-text">Гоночки</span>
@@ -161,7 +184,7 @@
           <span><kbd>WASD</kbd> Полёт</span>
           <span><kbd>Space</kbd>/<kbd>Shift</kbd> Высота</span>
           <span><kbd>←→</kbd> / <b>Мышь</b> Поворот</span>
-          <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Свет · ТВ · Акв</span>
+          <span><kbd>1</kbd>–<kbd>5</kbd> Свет · ТВ · Акв · Фара · Неон</span>
           <span><kbd>G</kbd> Кольца · <kbd>T</kbd> Гоночки</span>
         </div>
 
@@ -199,8 +222,8 @@
               <span>Неоновая трасса с мостом над столиком, заездом в коридор и 3 соперниками!</span>
             </div>
             <div class="hero-feat">
-              <strong>💡 Умный свет и аквариум</strong>
-              <span>Свет / ТВ / Аквариум (1–3), живые пузырьки и звук фильтра, ночной режим и VR</span>
+              <strong>💡 Умный свет и дрон</strong>
+              <span>Свет, ТВ, Аквариум, Фара и Неон дрона (1–5), клик по предметам в 3D и ночной режим</span>
             </div>
           </div>
 
@@ -213,6 +236,9 @@
             </button>
             <button type="button" class="secondary-btn race-start-btn" id="btn-start-race-now">
               🏎️ ГОНОЧКИ
+            </button>
+            <button type="button" class="secondary-btn fs-start-btn" id="btn-start-fullscreen" aria-pressed="false">
+              ⛶ НА ВЕСЬ ЭКРАН
             </button>
           </div>
           <div id="loading-status" class="loading-status">Загрузка 3D-дрона и комнаты...</div>

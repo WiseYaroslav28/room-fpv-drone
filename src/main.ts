@@ -69,20 +69,21 @@ async function init() {
   vrRig.add(camera);
   scene.add(vrRig);
 
-  // Main ceiling lighting (smoothly dimmable to realistic Night Mode!)
+  // Main ceiling lighting (smoothly dimmable to realistic Night Mode with real opaque furniture shadows!)
   const dayAmbColor = new THREE.Color(0xfffcf8);
-  const nightAmbColor = new THREE.Color(0x6b84b8);
-  const ambient = new THREE.AmbientLight(0xfffcf8, 1.35);
+  const nightAmbColor = new THREE.Color(0x526a9c);
+  const ambient = new THREE.AmbientLight(0xfffcf8, 0.96);
   scene.add(ambient);
 
-  const hemi = new THREE.HemisphereLight(0xfffaf2, 0xcabca8, 0.65);
+  const hemi = new THREE.HemisphereLight(0xfffaf2, 0xcabca8, 0.48);
   scene.add(hemi);
 
-  const dirLight = new THREE.DirectionalLight(0xfffbf4, 1.15);
-  dirLight.position.set(0.1, 2.50, 0.08);
+  const dirLight = new THREE.DirectionalLight(0xfffbf4, 1.45);
+  dirLight.position.set(0.10, 2.52, 0.08);
   dirLight.castShadow = true;
-  dirLight.shadow.mapSize.set(1024, 1024);
-  dirLight.shadow.bias = -0.0005;
+  dirLight.shadow.mapSize.set(2048, 2048);
+  dirLight.shadow.bias = -0.0006;
+  dirLight.shadow.normalBias = 0.016;
   dirLight.shadow.camera.left = -3.2;
   dirLight.shadow.camera.right = 3.2;
   dirLight.shadow.camera.top = 2.4;
@@ -91,25 +92,52 @@ async function init() {
   dirLight.shadow.camera.far = 6.0;
   scene.add(dirLight);
 
-  const ceilingPoint = new THREE.PointLight(0xfff8ea, 2.35, 8.0, 1.55);
+  const ceilingPoint = new THREE.PointLight(0xfff8ea, 1.85, 8.0, 1.55);
   ceilingPoint.position.set(0.10, 2.38, 0.02);
+  ceilingPoint.castShadow = true;
+  ceilingPoint.shadow.mapSize.set(512, 512);
+  ceilingPoint.shadow.bias = -0.0014;
+  ceilingPoint.shadow.normalBias = 0.018;
+  ceilingPoint.shadow.camera.near = 0.14;
+  ceilingPoint.shadow.camera.far = 6.5;
   scene.add(ceilingPoint);
 
-  // Forward-ONLY directional SpotLight from the 65" Hisense TV screen (+Z into room!)
-  // Strictly ZERO light spills backward onto Wall_North behind the TV -> realistic dark shadow behind TV!
-  const tvSpotLight = new THREE.SpotLight(0x8bb6ff, 0.35, 5.2, Math.PI * 0.43, 0.90, 1.45);
+  // Forward-ONLY shadow-casting SpotLight from the 65" Hisense TV screen (+Z into room!)
+  // Real shadows behind coffee table/sofa & strictly ZERO bleed onto Wall_North behind TV!
+  const tvSpotLight = new THREE.SpotLight(0x8bb6ff, 0.35, 5.2, Math.PI * 0.43, 0.88, 1.45);
   tvSpotLight.position.set(-0.42, 0.96, -1.16);
   tvSpotLight.target.position.set(-0.42, 0.56, 1.45);
+  tvSpotLight.castShadow = true;
+  tvSpotLight.shadow.mapSize.set(1024, 1024);
+  tvSpotLight.shadow.bias = -0.0014;
+  tvSpotLight.shadow.normalBias = 0.024;
+  tvSpotLight.shadow.camera.near = 0.18;
+  tvSpotLight.shadow.camera.far = 5.2;
   scene.add(tvSpotLight, tvSpotLight.target);
 
-  // Soft natural emerald glow from the living Aquarium (front + left glass glow spill!)
-  const aquariumPointLight = new THREE.PointLight(0xaef7c6, 0.38, 2.6, 1.85);
-  aquariumPointLight.position.set(1.86, 1.01, -1.03);
-  scene.add(aquariumPointLight);
+  // Shadow-casting Directional SpotLights emerging strictly OUT of Aquarium Front (+Z) & Left (-X) glass!
+  // Solid opaque wooden cabinet top (AqCab_Top) casts a REAL dark shadow -> ZERO light bleeds down into the open shelf niche!
+  const aquariumFrontSpot = new THREE.SpotLight(0xaef7c6, 0.42, 3.2, Math.PI * 0.44, 0.78, 1.65);
+  aquariumFrontSpot.position.set(1.855, 1.00, -1.11);
+  aquariumFrontSpot.target.position.set(1.855, 0.90, 1.25);
+  aquariumFrontSpot.castShadow = true;
+  aquariumFrontSpot.shadow.mapSize.set(1024, 1024);
+  aquariumFrontSpot.shadow.bias = -0.0015;
+  aquariumFrontSpot.shadow.normalBias = 0.022;
+  aquariumFrontSpot.shadow.camera.near = 0.14;
+  aquariumFrontSpot.shadow.camera.far = 3.2;
+  scene.add(aquariumFrontSpot, aquariumFrontSpot.target);
 
-  const aquariumLeftLight = new THREE.PointLight(0xaef7c6, 0.24, 2.0, 1.85);
-  aquariumLeftLight.position.set(1.52, 1.00, -1.24);
-  scene.add(aquariumLeftLight);
+  const aquariumLeftSpot = new THREE.SpotLight(0xaef7c6, 0.30, 2.4, Math.PI * 0.44, 0.78, 1.70);
+  aquariumLeftSpot.position.set(1.655, 1.00, -1.24);
+  aquariumLeftSpot.target.position.set(0.35, 0.96, -1.12);
+  aquariumLeftSpot.castShadow = true;
+  aquariumLeftSpot.shadow.mapSize.set(1024, 1024);
+  aquariumLeftSpot.shadow.bias = -0.0018;
+  aquariumLeftSpot.shadow.normalBias = 0.028;
+  aquariumLeftSpot.shadow.camera.near = 0.14;
+  aquariumLeftSpot.shadow.camera.far = 2.4;
+  scene.add(aquariumLeftSpot, aquariumLeftSpot.target);
 
   // 3. Load Photo-Textured 3D Room, Colliders & Cinewhoop Drone in parallel!
   loadingStatus.textContent = 'Загрузка фото-комнаты и дрона...';
@@ -141,7 +169,20 @@ async function init() {
     rootObj.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       obj.receiveShadow = true;
-      obj.castShadow = false;
+      // Solid opaque furniture, shelves, cabinets & walls cast real shadows so lights NEVER bleed through shelves!
+      const noCast =
+        obj.name === 'Room_Ceiling' ||
+        obj.name === 'Hall_Ceiling' ||
+        obj.name === 'Room_Floor' ||
+        obj.name === 'Hall_Floor' ||
+        obj.name.startsWith('Room_MarbledRug') ||
+        obj.name === 'Floor_CapTowel' ||
+        obj.name === 'TV_DisplayScreen' ||
+        obj.name.startsWith('Aquarium_Glass') ||
+        obj.name === 'Aquarium_WaterTop' ||
+        obj.name.startsWith('Chandelier_') ||
+        obj.name.startsWith('Curtain_Sheer');
+      obj.castShadow = !noCast;
 
       const mat = obj.material;
       if (mat instanceof THREE.MeshStandardMaterial && mat.map) {
@@ -210,11 +251,30 @@ async function init() {
   const droneVisual = droneGltf.scene;
   droneVisual.scale.setScalar(DRONE_SCALE);
   const props: { obj: THREE.Object3D; dir: number }[] = [];
+  const droneFrontLedMats: { mat: THREE.MeshStandardMaterial; onEmissive: number; onColor: THREE.Color }[] = [];
+  const droneRearLedMats: { mat: THREE.MeshStandardMaterial; onEmissive: number; onColor: THREE.Color }[] = [];
+  const droneLedOffColor = new THREE.Color(0x161922);
 
   droneVisual.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
       obj.castShadow = true;
       obj.receiveShadow = true;
+      const mat = obj.material;
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        if (obj.name === 'Drone_FrontLED' || mat.name === 'Drone_LED_Front') {
+          droneFrontLedMats.push({
+            mat,
+            onEmissive: Math.max(2.0, mat.emissiveIntensity || 2.5),
+            onColor: mat.color.clone(),
+          });
+        } else if (obj.name === 'Drone_RearLED' || mat.name === 'Drone_LED_Rear') {
+          droneRearLedMats.push({
+            mat,
+            onEmissive: Math.max(2.0, mat.emissiveIntensity || 2.5),
+            onColor: mat.color.clone(),
+          });
+        }
+      }
     }
     if (obj.name === 'Prop_FL') props.push({ obj, dir: 1 });
     if (obj.name === 'Prop_FR') props.push({ obj, dir: -1 });
@@ -222,9 +282,9 @@ async function init() {
     if (obj.name === 'Prop_RR') props.push({ obj, dir: 1 });
   });
 
-  // Colorful RGB Neon LED Upgrade Kit snapped mathematically flush onto the 0.22x scaled prop guards!
+  // Separate Drone Neon RGB Kit vs Front Headlight LEDs so the pilot can toggle each independently!
   // Exact Blender duct coords * 0.22: center=(±0.01452, ±0.01452), r_outer=0.0099, top_rim_y=0.0077
-  const rgbKit = new THREE.Group();
+  const droneNeonGroup = new THREE.Group();
   const rgbRingMats: THREE.MeshBasicMaterial[] = [];
   const ductRingGeo = new THREE.TorusGeometry(0.0099, 0.0010, 8, 24);
   ductRingGeo.rotateX(Math.PI / 2);
@@ -239,23 +299,24 @@ async function init() {
     rgbRingMats.push(rMat);
     const ring = new THREE.Mesh(ductRingGeo, rMat);
     ring.position.set(dx, 0.0077, dz);
-    rgbKit.add(ring);
+    droneNeonGroup.add(ring);
   });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a85 });
+  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(0.0088, 0.0016, 0.0016), tailMat);
+  tailBar.position.set(0, 0.0055, -0.0106);
+  droneNeonGroup.add(tailBar);
 
-  // 2 Crisp White Front LED Bulbs + Glowing Rear Magenta Tailbar (exact 0.22x chassis coordinates!)
+  // 2 Crisp White Front LED Headlight Bulbs (exact 0.22x chassis coordinates!)
+  const droneHeadlightGroup = new THREE.Group();
   const headBulbMat = new THREE.MeshBasicMaterial({ color: 0xeefbff });
   const headBulbGeo = new THREE.SphereGeometry(0.0016, 8, 8);
   for (const hx of [-0.0038, 0.0038]) {
     const bulb = new THREE.Mesh(headBulbGeo, headBulbMat);
     bulb.position.set(hx, 0.0038, 0.0121);
-    rgbKit.add(bulb);
+    droneHeadlightGroup.add(bulb);
   }
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a85 });
-  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(0.0088, 0.0016, 0.0016), tailMat);
-  tailBar.position.set(0, 0.0055, -0.0106);
-  rgbKit.add(tailBar);
 
-  // Subtle downward RGB neon underglow PointLight + Forward FPV Headlight SpotLight!
+  // Subtle downward RGB neon underglow PointLight + Shadow-Casting Forward FPV Headlight SpotLight!
   const droneRgbLight = new THREE.PointLight(0x00f0ff, 0.35, 0.85, 1.8);
   droneRgbLight.position.set(0, -0.006, 0);
   droneRoot.add(droneRgbLight);
@@ -263,23 +324,47 @@ async function init() {
   const droneSpot = new THREE.SpotLight(0xeef8ff, 0.65, 4.8, Math.PI / 3.4, 0.65, 1.35);
   droneSpot.position.set(0, 0.008, 0.020);
   droneSpot.target.position.set(0, -0.04, 0.85);
-  droneRoot.add(droneSpot, droneSpot.target, rgbKit, droneVisual);
+  droneSpot.castShadow = true;
+  droneSpot.shadow.mapSize.set(1024, 1024);
+  droneSpot.shadow.bias = -0.0014;
+  droneSpot.shadow.normalBias = 0.020;
+  droneSpot.shadow.camera.near = 0.08;
+  droneSpot.shadow.camera.far = 4.8;
+  droneRoot.add(droneSpot, droneSpot.target, droneNeonGroup, droneHeadlightGroup, droneVisual);
   scene.add(droneRoot);
 
-  // 5. Smart Room Device State (Light / TV / Aquarium)
+  // 5. Smart Room & Drone Lighting State (Light / TV / Aquarium / Drone Headlight / Drone Neon)
   let lightOn = true;
   let tvOn = true;
   let aquariumOn = true;
+  let droneHeadlightOn = true;
+  let droneNeonOn = true;
   let lightLevel = 1.0;
 
+  const btnLightsMenu = document.getElementById('btn-lights-menu')!;
   const btnLight = document.getElementById('btn-toggle-light')!;
   const btnTv = document.getElementById('btn-toggle-tv')!;
   const btnAquarium = document.getElementById('btn-toggle-aquarium')!;
+  const btnDroneHeadlight = document.getElementById('btn-toggle-drone-headlight')!;
+  const btnDroneNeon = document.getElementById('btn-toggle-drone-neon')!;
+
+  const syncToggleRow = (btn: HTMLElement, on: boolean) => {
+    btn.classList.toggle('smart-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    const pill = btn.querySelector('.light-row-pill');
+    if (pill) pill.textContent = on ? 'ВКЛ' : 'ВЫКЛ';
+  };
 
   const syncDeviceMaterials = () => {
-    btnLight.classList.toggle('smart-on', lightOn);
-    btnTv.classList.toggle('smart-on', tvOn);
-    btnAquarium.classList.toggle('smart-on', aquariumOn);
+    btnLightsMenu.classList.toggle(
+      'smart-on',
+      lightOn || tvOn || aquariumOn || droneHeadlightOn || droneNeonOn,
+    );
+    syncToggleRow(btnLight, lightOn);
+    syncToggleRow(btnTv, tvOn);
+    syncToggleRow(btnAquarium, aquariumOn);
+    syncToggleRow(btnDroneHeadlight, droneHeadlightOn);
+    syncToggleRow(btnDroneNeon, droneNeonOn);
 
     for (const tv of tvRefs) {
       tv.mesh.material = tvOn ? tv.onMat : tv.offMat;
@@ -287,6 +372,14 @@ async function init() {
     for (const aq of aquariumMats) {
       aq.mat.emissiveIntensity = aquariumOn ? aq.onEmissive : 0.0;
       aq.mat.color.copy(aquariumOn ? aq.onColor : aq.offColor);
+    }
+    for (const led of droneFrontLedMats) {
+      led.mat.emissiveIntensity = droneHeadlightOn ? led.onEmissive : 0.0;
+      led.mat.color.copy(droneHeadlightOn ? led.onColor : droneLedOffColor);
+    }
+    for (const led of droneRearLedMats) {
+      led.mat.emissiveIntensity = droneNeonOn ? led.onEmissive : 0.0;
+      led.mat.color.copy(droneNeonOn ? led.onColor : droneLedOffColor);
     }
     aquariumLife.setLit(aquariumOn);
   };
@@ -365,7 +458,8 @@ async function init() {
     droneRoot.visible = true;
     const isFpv = camMode === 'fpv' || (isVr && vrMode === 'fpv');
     droneVisual.visible = !isFpv;
-    rgbKit.visible = !isFpv;
+    droneNeonGroup.visible = !isFpv && droneNeonOn;
+    droneHeadlightGroup.visible = !isFpv && droneHeadlightOn;
     fpvReticle.classList.toggle('hidden', !flying || !isFpv || isVr);
   };
 
@@ -380,25 +474,120 @@ async function init() {
     syncVisibility();
   });
 
-  // Smart Room Device Switch Handlers
-  const toggleLight = () => {
+  // Smart Room & Drone Device Switch Handlers
+  const toggleLight = (notify = false) => {
     lightOn = !lightOn;
     audio.playSwitchClick(lightOn);
     syncDeviceMaterials();
+    if (notify) showSystemToast(lightOn ? '💡 Свет включён' : '💡 Свет выключен');
   };
-  const toggleTv = () => {
+  const toggleTv = (notify = false) => {
     tvOn = !tvOn;
     audio.playSwitchClick(tvOn);
     syncDeviceMaterials();
+    if (notify) showSystemToast(tvOn ? '📺 Телевизор включён' : '📺 Телевизор выключен');
   };
-  const toggleAquarium = () => {
+  const toggleAquarium = (notify = false) => {
     aquariumOn = !aquariumOn;
     audio.playSwitchClick(aquariumOn);
     syncDeviceMaterials();
+    if (notify) showSystemToast(aquariumOn ? '🐠 Подсветка аквариума ВКЛ' : '🐠 Подсветка аквариума ВЫКЛ');
   };
-  btnLight.addEventListener('click', toggleLight);
-  btnTv.addEventListener('click', toggleTv);
-  btnAquarium.addEventListener('click', toggleAquarium);
+  const toggleDroneHeadlight = (notify = false) => {
+    droneHeadlightOn = !droneHeadlightOn;
+    audio.playSwitchClick(droneHeadlightOn);
+    syncDeviceMaterials();
+    syncVisibility();
+    if (notify) showSystemToast(droneHeadlightOn ? '🔦 Фара дрона ВКЛ' : '🔦 Фара дрона ВЫКЛ');
+  };
+  const toggleDroneNeon = (notify = false) => {
+    droneNeonOn = !droneNeonOn;
+    audio.playSwitchClick(droneNeonOn);
+    syncDeviceMaterials();
+    syncVisibility();
+    if (notify) showSystemToast(droneNeonOn ? '🌈 Неон дрона ВКЛ' : '🌈 Неон дрона ВЫКЛ');
+  };
+  btnLight.addEventListener('click', () => toggleLight(false));
+  btnTv.addEventListener('click', () => toggleTv(false));
+  btnAquarium.addEventListener('click', () => toggleAquarium(false));
+  btnDroneHeadlight.addEventListener('click', () => toggleDroneHeadlight(false));
+  btnDroneNeon.addEventListener('click', () => toggleDroneNeon(false));
+
+  // Interactive 3D Object Raycasting: click/tap directly on TV, Wall Light Switch, Chandelier, or Aquarium!
+  const raycaster = new THREE.Raycaster();
+  const rayNdc = new THREE.Vector2();
+  const canHoverDesktop = window.matchMedia('(hover: hover)').matches;
+
+  const classifyInteractiveMesh = (name: string): 'tv' | 'light' | 'aquarium' | null => {
+    if (name.startsWith('TV_')) {
+      return 'tv';
+    }
+    if (name === 'South_LightSwitch' || name.startsWith('Chandelier_')) {
+      return 'light';
+    }
+    if (name.startsWith('Aquarium_')) {
+      return 'aquarium';
+    }
+    return null;
+  };
+
+  // Graceful fallback for older browsers without native HTML Popover API
+  const lightsPanel = document.getElementById('lights-panel')!;
+  if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
+    btnLightsMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      lightsPanel.classList.toggle(':popover-open');
+    });
+    document.addEventListener('click', (e) => {
+      if (!lightsPanel.contains(e.target as Node) && e.target !== btnLightsMenu) {
+        lightsPanel.classList.remove(':popover-open');
+      }
+    });
+  }
+
+  const raycastRoomTarget = (clientX: number, clientY: number): 'tv' | 'light' | 'aquarium' | null => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    rayNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    rayNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(rayNdc, camera);
+    const hits = raycaster.intersectObject(photoRoom, true);
+    if (hits.length === 0) return null;
+    return classifyInteractiveMesh(hits[0].object.name);
+  };
+
+  let tapDownX = 0;
+  let tapDownY = 0;
+  let tapDownTime = 0;
+  let lastHoverCheck = 0;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    tapDownX = e.clientX;
+    tapDownY = e.clientY;
+    tapDownTime = performance.now();
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.button !== 0 || !flying || settingsDialog.open || finishOverlayShown) return;
+    const moved = Math.hypot(e.clientX - tapDownX, e.clientY - tapDownY);
+    if (moved > 8 || performance.now() - tapDownTime > 380) return;
+    const hitType = raycastRoomTarget(e.clientX, e.clientY);
+    if (hitType === 'tv') toggleTv(true);
+    else if (hitType === 'light') toggleLight(true);
+    else if (hitType === 'aquarium') toggleAquarium(true);
+  });
+
+  if (canHoverDesktop) {
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.buttons !== 0 || !flying || settingsDialog.open) return;
+      const now = performance.now();
+      if (now - lastHoverCheck < 75) return;
+      lastHoverCheck = now;
+      const hitType = raycastRoomTarget(e.clientX, e.clientY);
+      canvas.style.cursor = hitType ? 'pointer' : '';
+    });
+  }
 
   let finishOverlayShown = false;
 
@@ -434,7 +623,7 @@ async function init() {
     hudGaugeLabel.textContent = 'ТЯГА ВИНТОВ (RPM)';
     minimapCaption.textContent = 'Позиция дрона в комнате';
     controlsHint.innerHTML =
-      '<span><kbd>WASD</kbd> Полёт</span><span><kbd>Space</kbd>/<kbd>Shift</kbd> Высота</span><span><kbd>←→</kbd> / <b>Мышь</b> Поворот</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Свет · ТВ · Акв</span><span><kbd>G</kbd> Кольца · <kbd>T</kbd> Гоночки</span>';
+      '<span><kbd>WASD</kbd> Полёт</span><span><kbd>Space</kbd>/<kbd>Shift</kbd> Высота</span><span><kbd>←→</kbd> / <b>Мышь</b> Поворот</span><span><kbd>1</kbd>–<kbd>5</kbd> Свет · ТВ · Акв · Фара · Неон</span><span><kbd>G</kbd> Кольца · <kbd>T</kbd> Гоночки</span>';
     camLabel.textContent = camMode === 'chase' ? 'За дроном' : camMode === 'fpv' ? 'FPV (1-е лицо)' : 'RC-пилот';
 
     if (startRings) {
@@ -541,6 +730,7 @@ async function init() {
     webkitExitFullscreen?: () => Promise<void> | void;
   };
   const btnFullscreen = document.getElementById('btn-fullscreen') as HTMLButtonElement;
+  const btnStartFullscreen = document.getElementById('btn-start-fullscreen') as HTMLButtonElement;
 
   const isFullscreen = () => Boolean(document.fullscreenElement || docFs.webkitFullscreenElement);
   const syncFullscreenUi = () => {
@@ -549,6 +739,9 @@ async function init() {
     btnFullscreen.setAttribute('aria-pressed', String(active));
     btnFullscreen.title = active ? 'Выйти из полноэкранного режима' : 'Полноэкранный режим';
     btnFullscreen.textContent = active ? '✕' : '⛶';
+    btnStartFullscreen.classList.toggle('fs-active', active);
+    btnStartFullscreen.setAttribute('aria-pressed', String(active));
+    btnStartFullscreen.textContent = active ? '✕ ВЫЙТИ ИЗ ПОЛНОГО ЭКРАНА' : '⛶ НА ВЕСЬ ЭКРАН';
     // Re-sync WebGL canvas size cleanly after Android browser bars hide/show
     window.setTimeout(() => {
       camera.aspect = window.innerWidth / window.innerHeight;
@@ -576,6 +769,7 @@ async function init() {
     }
   };
   btnFullscreen.addEventListener('click', () => void toggleFullscreen());
+  btnStartFullscreen.addEventListener('click', () => void toggleFullscreen());
   document.addEventListener('fullscreenchange', syncFullscreenUi);
   document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
 
@@ -605,9 +799,11 @@ async function init() {
   window.addEventListener('keydown', (e) => {
     if (settingsDialog.open) return;
     if (e.code === 'KeyM') toggleMute();
-    else if (e.code === 'Digit1') toggleLight();
-    else if (e.code === 'Digit2') toggleTv();
-    else if (e.code === 'Digit3') toggleAquarium();
+    else if (e.code === 'Digit1') toggleLight(true);
+    else if (e.code === 'Digit2') toggleTv(true);
+    else if (e.code === 'Digit3') toggleAquarium(true);
+    else if (e.code === 'Digit4') toggleDroneHeadlight(true);
+    else if (e.code === 'Digit5') toggleDroneNeon(true);
     else if (e.code === 'KeyT') {
       if (vehicleMode === 'race') enterDroneMode(false);
       else void enterRaceMode();
@@ -817,11 +1013,11 @@ async function init() {
     lightLevel += (targetLight - lightLevel) * Math.min(1, dt * 8.0);
     const nightAmt = 1.0 - lightLevel;
 
-    ambient.intensity = THREE.MathUtils.lerp(0.14, 1.35, lightLevel);
+    ambient.intensity = THREE.MathUtils.lerp(0.10, 0.96, lightLevel);
     ambient.color.copy(nightAmbColor).lerp(dayAmbColor, lightLevel);
-    hemi.intensity = THREE.MathUtils.lerp(0.06, 0.65, lightLevel);
-    dirLight.intensity = THREE.MathUtils.lerp(0.04, 1.15, lightLevel);
-    ceilingPoint.intensity = 2.35 * lightLevel;
+    hemi.intensity = THREE.MathUtils.lerp(0.05, 0.48, lightLevel);
+    dirLight.intensity = THREE.MathUtils.lerp(0.03, 1.45, lightLevel);
+    ceilingPoint.intensity = 1.85 * lightLevel;
 
     const offChColor = new THREE.Color(0x9ca2ac);
     for (const ch of chandelierMats) {
@@ -832,21 +1028,23 @@ async function init() {
     // 2. Always animate subtle authentic Aquarium micro-bubbles & water caustic shimmer!
     aquariumLife.update(dt);
 
-    // Forward-only TV SpotLight (ZERO bleed behind TV!) + Natural Caustic-Shimmering Aquarium Front + Left Lights
-    tvSpotLight.intensity = tvOn ? THREE.MathUtils.lerp(0.35, 3.6, nightAmt) : 0.0;
+    // Shadow-casting TV SpotLight & Aquarium Front/Left SpotLights (opaque furniture blocks light cleanly!)
+    tvSpotLight.intensity = tvOn ? THREE.MathUtils.lerp(0.35, 3.8, nightAmt) : 0.0;
     const aqCaustic = aquariumLife.getCausticMultiplier();
-    aquariumPointLight.intensity = aquariumOn ? THREE.MathUtils.lerp(0.32, 1.25, nightAmt) * aqCaustic : 0.0;
-    aquariumLeftLight.intensity = aquariumOn ? THREE.MathUtils.lerp(0.22, 0.95, nightAmt) * aqCaustic : 0.0;
+    aquariumFrontSpot.intensity = aquariumOn ? THREE.MathUtils.lerp(0.38, 1.85, nightAmt) * aqCaustic : 0.0;
+    aquariumLeftSpot.intensity = aquariumOn ? THREE.MathUtils.lerp(0.28, 1.35, nightAmt) * aqCaustic : 0.0;
 
-    // 3. Animate colorful Cyberpunk RGB Neon LEDs on the miniature Cinewhoop Drone!
+    // 3. Animate colorful Cyberpunk RGB Neon LEDs & independent Headlight on the miniature Cinewhoop Drone!
     const baseHue = (nowSec * 0.28) % 1.0;
     rgbRingMats.forEach((m, i) => {
       m.color.setHSL((baseHue + i * 0.14) % 1.0, 1.0, 0.55);
     });
     rgbTmp.setHSL(baseHue, 1.0, 0.55);
     droneRgbLight.color.copy(rgbTmp);
-    droneRgbLight.intensity = vehicleMode === 'drone' ? THREE.MathUtils.lerp(0.35, 1.65, nightAmt) : 0.0;
-    droneSpot.intensity = vehicleMode === 'drone' ? THREE.MathUtils.lerp(0.65, 3.3, nightAmt) : 0.0;
+    droneRgbLight.intensity =
+      vehicleMode === 'drone' && droneNeonOn ? THREE.MathUtils.lerp(0.35, 1.65, nightAmt) : 0.0;
+    droneSpot.intensity =
+      vehicleMode === 'drone' && droneHeadlightOn ? THREE.MathUtils.lerp(0.65, 3.6, nightAmt) : 0.0;
 
     // Sync mobile touch overlay visibility & system toast timer (e.g. Gyro calibration notices)
     const showTouch = flying && !settingsDialog.open && !finishOverlayShown && !isVr;
