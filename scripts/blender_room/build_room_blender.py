@@ -274,11 +274,11 @@ def create_pillow(name, center_w, size_w, mat, rot_euler=(0.0, 0.0, 0.0)):
 
 def create_ergonomic_lumbar(name, base_center_w, mat):
     """
-    1:1 Sculpted anatomical memory-foam ergonomic lumbar cushion matching real photos (#055-#057, #071, #086-#087):
-      - MASSIVE, thick, wide protruding LOWER BASE sitting squarely ON the sofa seat (t = 0.0..0.46, depth ~17-19cm!)
-      - Deep contoured hourglass pinched WAIST (t = 0.56..0.68)
-      - Flatter, slimmer flared UPPER WING leaning smoothly against the sofa backrest (t = 0.72..1.00, depth ~5-6cm!)
-    base_center_w = (cx, y_seat_top, z_backrest_front): bottom sits cleanly at y_seat_top, back touches z_backrest_front!
+    1:1 Solid 3D lofted anatomical memory-foam ergonomic lumbar cushion (#055-#057, #071, #085-#087):
+      - TRUE FLAT, BROAD LOWER BASE resting solidly flush ON the sofa seat (y_base = 0.436, ZERO floating!)
+      - FULL-VOLUME ROUNDED BACK WALL sitting cleanly IN FRONT OF & FLUSH with Sofa_Back (Z = 1.314, ZERO sinking!)
+      - Massive forward-protruding lower bolster base (~18.5 cm deep at bottom), pinched hourglass waist,
+        and noticeably slimmer/flatter upper back pad (~6.5-8 cm deep near top) with rounded shoulder rim!
     """
     cx, y_base, z_back_plane = base_center_w
     mesh = bpy.data.meshes.new(name)
@@ -286,63 +286,102 @@ def create_ergonomic_lumbar(name, base_center_w, mat):
     bpy.context.collection.objects.link(obj)
     bm = bmesh.new()
 
-    nu, nv = 22, 26
-    H = 0.43  # 43 cm tall upright on sofa seat
-    front_grid, back_grid = [], []
+    n_ring = 36   # smooth perimeter around each horizontal cross-section
+    n_slices = 26 # vertical slices from flat seat base (t=0) to rounded top rim (t=1)
+    H = 0.385     # 38.5 cm plush squat ergonomic backrest height (matching #056/#057 proportions!)
 
-    for iv in range(nv + 1):
-        t = iv / nv  # 0.0 = bottom resting on seat, 1.0 = top leaning against backrest
+    # Vertical slice parameterization (extra resolution near bottom bevel & top rounded shoulder!)
+    t_vals = []
+    for iv in range(n_slices + 1):
+        s = iv / n_slices
+        t_vals.append(s)
 
-        # Exact width profile from #056, #071, #086, #087:
-        # Wide bulky lower bolster (t~0.24 -> 39cm wide), narrow hourglass waist (t~0.60 -> 23cm),
-        # flared slim upper wings (t~0.89 -> 31cm wide)!
-        waist_base = 0.108
-        wt = waist_base + 0.090 * math.exp(-((t - 0.24) / 0.24) ** 2) + 0.052 * math.exp(-((t - 0.89) / 0.16) ** 2)
-        end_cap = 0.42 + 0.58 * (math.sin(t * math.pi) ** 0.30)
-        half_w = wt * end_cap
+    rings = []
+    for iv, t in enumerate(t_vals):
+        # 1. Exact plush wide hourglass width profile (#056, #071, #086, #087):
+        #    Wide bulky lower bolster (~42cm), smooth contoured waist (~28cm), wider upper wings (~38cm)!
+        lower_w = 0.078 * math.exp(-((t - 0.14) / 0.21) ** 2)
+        upper_w = 0.062 * math.exp(-((t - 0.74) / 0.24) ** 2)
+        hw = 0.134 + lower_w + upper_w
+        # Slight bottom seat-contact bevel & smooth plump top shoulder rounding
+        if t < 0.04:
+            hw *= 0.92 + 0.08 * (t / 0.04)
+        elif t > 0.90:
+            u_top = (t - 0.90) / 0.10
+            hw *= max(0.42, math.cos(u_top * math.pi * 0.42))
 
-        # Back plane reclines gently backward into backrest as t rises (bottom rests forward on seat!)
-        back_z_off = 0.038 * t
+        # 2. Back wall stays FLUSH in front of Sofa_Back (Z ~ 1.314..1.320 — ZERO sinking into backrest!)
+        z_back = z_back_plane + 0.005 * t
 
-        # MASSIVE protruding lower base (depth ~18cm at bottom) -> SLIM flatter upper pad (depth ~4.5cm at top)!
-        lower_protrude = 0.160 * math.exp(-((t - 0.21) / 0.24) ** 2)
-        upper_flat = 0.042 * (0.30 + 0.70 * (1.0 - t))
-        base_depth = lower_protrude + upper_flat
+        # 3. Forward protrusion depth (MASSIVE 19cm lower base resting on seat -> FLATTER 7.5cm upper pad!)
+        lower_depth = 0.118 * math.exp(-((t - 0.12) / 0.24) ** 2)
+        upper_depth = 0.078 - 0.022 * t
+        depth = lower_depth + upper_depth
+        if t < 0.04:
+            depth *= 0.93 + 0.07 * (t / 0.04)
+        elif t > 0.90:
+            u_top = (t - 0.90) / 0.10
+            depth *= max(0.36, math.cos(u_top * math.pi * 0.42))
 
-        f_row, b_row = [], []
-        for iu in range(nu + 1):
-            u = -1.0 + 2.0 * (iu / nu)  # -1=left, +1=right
-            # Subtle shallow concave curve along top & bottom edges (strictly dy/dt > 0 -> zero fold!)
-            top_curve = -0.012 * (1.0 - u * u) * (t ** 3.0)
-            bot_curve = 0.006 * (1.0 - u * u) * ((1.0 - t) ** 3.0)
-            y_w = y_base + t * H + top_curve + bot_curve
-            x_w = cx + u * half_w
+        # Back-wall bulge vs front-face depth: back wall keeps real visible rounded cushion body (~28% behind centerline)
+        back_thick = depth * 0.28
+        front_thick = depth * 0.72
+        z_mid = z_back - back_thick  # guarantees rear-most surface touches z_back cleanly without sinking!
 
-            # Ergonomic side-hugging lower bolster wings + gentle concave center spine pocket (#055/#057)
-            side_hug = 0.038 * (u * u) * math.exp(-((t - 0.25) / 0.26) ** 2)
-            spine_pocket = -0.014 * (1.0 - u * u) * math.exp(-((t - 0.38) / 0.28) ** 2)
-            edge_profile = (max(0.0, 1.0 - (u * u) ** 1.4) ** 0.32) * (max(0.0, math.sin(t * math.pi)) ** 0.26)
+        ring = []
+        for ir in range(n_ring):
+            ang = 2.0 * math.pi * ir / n_ring
+            ca = math.cos(ang)  # -1 = West, +1 = East
+            sa = math.sin(ang)  # +1 = Back (+Z toward backrest), -1 = Front (-Z into room)
 
-            z_front_w = z_back_plane + back_z_off - (base_depth + side_hug + spine_pocket) * edge_profile
-            z_back_w = z_back_plane + back_z_off + 0.016 * edge_profile
+            # Squircle/superellipse cross-section for plump realistic memory-foam sides & flat-ish back wall
+            p_exp = 2.4 if sa >= 0 else 2.2
+            mag = (abs(ca) ** p_exp + abs(sa) ** p_exp) ** (-1.0 / p_exp)
+            ux = ca * mag  # [-1..1]
+            uz = sa * mag  # [-1..1]
 
-            is_border = (iu == 0 or iu == nu or iv == 0 or iv == nv)
-            if is_border:
-                vt = bm.verts.new(w2b(x_w, y_w, z_back_plane + back_z_off - 0.012 * (1.0 - t)))
-                f_row.append(vt)
-                b_row.append(vt)
+            x_w = cx + ux * hw
+            if uz >= 0:
+                # Full-bodied rounded back wall sitting flush in front of sofa backrest (#055/#085!)
+                z_w = z_mid + uz * back_thick
             else:
-                f_row.append(bm.verts.new(w2b(x_w, y_w, z_front_w)))
-                b_row.append(bm.verts.new(w2b(x_w, y_w, z_back_w)))
-        front_grid.append(f_row)
-        back_grid.append(b_row)
+                # Ergonomic front face: forward-hugging side bolsters + gentle spine cradle in center (#055/#057!)
+                bolster_boost = 0.024 * (ux * ux) * math.exp(-((t - 0.18) / 0.26) ** 2) * (-uz)
+                spine_cradle = -0.012 * (1.0 - ux * ux) * math.exp(-((t - 0.45) / 0.30) ** 2) * (-uz)
+                z_w = z_mid + uz * front_thick - bolster_boost - spine_cradle
 
-    for iv in range(nv):
-        for iu in range(nu):
-            ff = bm.faces.new((front_grid[iv][iu], front_grid[iv][iu + 1], front_grid[iv + 1][iu + 1], front_grid[iv + 1][iu]))
-            ff.smooth = True
-            fb = bm.faces.new((back_grid[iv][iu], back_grid[iv + 1][iu], back_grid[iv + 1][iu + 1], back_grid[iv][iu + 1]))
-            fb.smooth = True
+            # Keep bottom ring (iv == 0) DEAD FLAT on the sofa seat (y_base)! Gentle top shoulder curve at top!
+            if iv == 0:
+                y_w = y_base
+            else:
+                top_dip = -0.012 * (1.0 - ux * ux) * (t ** 3.2)
+                # Slight forward slope down on front edge at very top so shoulder tapers smoothly (#055)
+                front_taper = -0.014 * max(0.0, -uz) * (t ** 4.0)
+                y_w = y_base + t * H + top_dip + front_taper
+
+            ring.append(bm.verts.new(w2b(x_w, y_w, z_w)))
+        rings.append(ring)
+
+    # Connect horizontal loft slices smoothly
+    for iv in range(n_slices):
+        r0 = rings[iv]
+        r1 = rings[iv + 1]
+        for ir in range(n_ring):
+            nr = (ir + 1) % n_ring
+            f = bm.faces.new((r0[ir], r0[nr], r1[nr], r1[ir]))
+            f.smooth = True
+
+    # Flat bottom cap sitting flush on sofa seat + smooth plump rounded top cap!
+    bot_center = bm.verts.new(w2b(cx, y_base, z_back_plane - 0.088))
+    top_center = bm.verts.new(w2b(cx, y_base + H - 0.004, z_back_plane + 0.005 - 0.024))
+    r_bot = rings[0]
+    r_top = rings[-1]
+    for ir in range(n_ring):
+        nr = (ir + 1) % n_ring
+        fb = bm.faces.new((r_bot[nr], r_bot[ir], bot_center))
+        fb.smooth = False
+        ft = bm.faces.new((r_top[ir], r_top[nr], top_center))
+        ft.smooth = True
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.to_mesh(mesh)
@@ -1535,8 +1574,8 @@ def build_stage5_sofa_humidifier_chair(collider_boxes):
     create_plush_cushion("Sofa_Back", [ix0 - 0.008, 0.38, sz1 - 0.28], [ix1 + 0.008, 0.920, sz1], mat_beige, crown=0.022, wrinkle_amp=0.006, cuts=10)
 
     # --- Real Sculpted 3D Props on Sofa (#055-#057, #071-#087!) ---
-    # 1. 1:1 Sculpted Ergonomic Black Memory-Foam Lumbar Cushion (bulky lower base ON seat Y=0.456, flatter top against backrest!)
-    create_ergonomic_lumbar("Sofa_LumbarErgonomic", (0.68, 0.456, 1.325), mat_lumbar)
+    # 1. 1:1 Sculpted Ergonomic Black Memory-Foam Lumbar Cushion (flat broad lower base ON seat Y=0.436, back wall FLUSH in front of backrest Z=1.314!)
+    create_ergonomic_lumbar("Sofa_LumbarErgonomic", (0.68, 0.436, 1.314), mat_lumbar)
 
     # 2. Colorful Floral Tissue Box cleanly ON TOP of backrest (#080-#082, normalized UV panels + top oval white tissue!)
     tx0, tx1 = 0.99, 1.22
