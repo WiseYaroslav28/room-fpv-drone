@@ -100,28 +100,72 @@ export class DroneInputManager {
       }
     });
 
-    // Prevent context menu so right-button drag also locks & steers smoothly
+    // Prevent context menu & native HTML drag/selection so mouse Pointer Lock never conflicts with browser drag
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('dragstart', (e) => e.preventDefault());
 
-    canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') {
-        if (e.button !== 0 && e.button !== 2) return;
-        this.mouseDragging = true;
-        this.mouseDragButton = e.button;
+    // Desktop Mouse Hold-to-Drag with Pointer Lock (mousedown + document mousemove/mouseup):
+    // Avoids Chromium's pointermove buttons===0 desync bug during Pointer Lock transitions!
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 && e.button !== 2) return;
+      e.preventDefault();
+      this.mouseDragging = true;
+      this.mouseDragButton = e.button;
+      this.lastDragX = e.clientX;
+      this.lastDragY = e.clientY;
+      this.dragTotalTravel = 0;
+      this.pointerLockRequested = false;
+      this.wasLockedThisDrag = false;
+      this.lastGestureWasDrag = false;
+      // Lock immediately on mousedown (0px OS cursor drift, guaranteed user gesture in Chrome/Edge/Firefox/Safari!)
+      // EXCEPT when pressing LMB directly over a clickable 3D device (TV/Aquarium/Light Switch),
+      // where we defer lock until >= 3px drag so short clicks toggle devices with zero cursor flicker!
+      if (e.button === 2 || !this.isInteractiveTarget(e.clientX, e.clientY)) {
+        this.tryRequestPointerLock();
+      }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!this.mouseDragging) return;
+      if (document.pointerLockElement === this.canvas) {
+        const dx = e.movementX;
+        const dy = e.movementY;
+        if (dx === 0 && dy === 0) return;
+        if (this.skipLockedTransitionMove) {
+          this.skipLockedTransitionMove = false;
+          if (Math.abs(dx) > 100 || Math.abs(dy) > 100) return;
+        }
+        if (Math.abs(dx) < 300 && Math.abs(dy) < 300) {
+          this.mouseDx += dx;
+          this.mouseDy += dy;
+          this.dragTotalTravel += Math.hypot(dx, dy);
+        }
+      } else {
+        const dx = e.clientX - this.lastDragX;
+        const dy = e.clientY - this.lastDragY;
         this.lastDragX = e.clientX;
         this.lastDragY = e.clientY;
-        this.dragTotalTravel = 0;
-        this.pointerLockRequested = false;
-        this.wasLockedThisDrag = false;
-        this.lastGestureWasDrag = false;
-        // Lock immediately on pointerdown (0px OS cursor drift, valid user gesture in Chrome/Edge/Firefox/Safari!)
-        // EXCEPT when pressing LMB directly over a clickable 3D device (TV/Aquarium/Light Switch),
-        // where we defer lock until >= 3px drag so short clicks toggle devices with zero cursor flicker!
-        if (e.button === 2 || !this.isInteractiveTarget(e.clientX, e.clientY)) {
+        this.mouseDx += dx;
+        this.mouseDy += dy;
+        this.dragTotalTravel += Math.hypot(dx, dy);
+        if (this.dragTotalTravel >= 3 && !this.pointerLockRequested) {
           this.tryRequestPointerLock();
         }
-        return;
       }
+    });
+
+    const onMouseRelease = (e: MouseEvent) => {
+      if (!this.mouseDragging) return;
+      if (e.button === this.mouseDragButton || e.buttons === 0) {
+        this.endMouseDrag();
+      }
+    };
+    document.addEventListener('mouseup', onMouseRelease);
+    window.addEventListener('mouseup', onMouseRelease);
+
+    // Touch / Pen single-finger drag (strictly separate from desktop mouse)
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
       if (e.button === 0 && this.dragPointerId === null) {
         this.touchDragging = true;
         this.dragPointerId = e.pointerId;
@@ -131,40 +175,8 @@ export class DroneInputManager {
       }
     });
 
-    window.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'mouse') {
-        if (!this.mouseDragging) return;
-        if (e.buttons === 0) {
-          this.endMouseDrag();
-          return;
-        }
-        if (document.pointerLockElement === this.canvas) {
-          if (this.skipLockedTransitionMove) {
-            this.skipLockedTransitionMove = false;
-            if (Math.abs(e.movementX) > 80 || Math.abs(e.movementY) > 80) return;
-          }
-          const dx = e.movementX;
-          const dy = e.movementY;
-          if (Math.abs(dx) < 250 && Math.abs(dy) < 250) {
-            this.mouseDx += dx;
-            this.mouseDy += dy;
-            this.dragTotalTravel += Math.hypot(dx, dy);
-          }
-        } else {
-          const dx = e.clientX - this.lastDragX;
-          const dy = e.clientY - this.lastDragY;
-          this.lastDragX = e.clientX;
-          this.lastDragY = e.clientY;
-          this.mouseDx += dx;
-          this.mouseDy += dy;
-          this.dragTotalTravel += Math.hypot(dx, dy);
-          if (this.dragTotalTravel >= 3) {
-            this.tryRequestPointerLock();
-          }
-        }
-        return;
-      }
-
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') return;
       if (!this.touchDragging || e.pointerId !== this.dragPointerId) return;
       const dx = e.clientX - this.lastDragX;
       const dy = e.clientY - this.lastDragY;
@@ -173,16 +185,6 @@ export class DroneInputManager {
       this.mouseDx += dx;
       this.mouseDy += dy;
     });
-
-    const onMouseRelease = (e: PointerEvent | MouseEvent) => {
-      if ('pointerType' in e && e.pointerType !== 'mouse') return;
-      if (!this.mouseDragging) return;
-      if (e.button === this.mouseDragButton || e.buttons === 0) {
-        this.endMouseDrag();
-      }
-    };
-    window.addEventListener('pointerup', onMouseRelease);
-    window.addEventListener('mouseup', onMouseRelease);
 
     const endTouchDrag = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') return;
@@ -201,24 +203,17 @@ export class DroneInputManager {
       return;
     }
     if (typeof this.canvas.requestPointerLock !== 'function') return;
+    // Only attempt once per drag gesture (no per-frame spam if browser rejects e.g. after Esc)
     this.pointerLockRequested = true;
-    const lockWithFallback = () => {
-      if (!this.mouseDragging) return;
-      try {
-        const res = this.canvas.requestPointerLock() as unknown as Promise<void> | void;
-        if (res && typeof res.catch === 'function') res.catch(() => {});
-      } catch {
-        // Fallback delta steering remains active
-      }
-    };
     try {
-      const req = this.canvas.requestPointerLock as (opts?: { unadjustedMovement?: boolean }) => Promise<void> | void;
-      const res = req.call(this.canvas, { unadjustedMovement: true });
+      const res = this.canvas.requestPointerLock() as unknown as Promise<void> | void;
       if (res && typeof res.catch === 'function') {
-        res.catch(lockWithFallback);
+        res.catch(() => {
+          // Non-locked mousemove delta fallback continues steering seamlessly
+        });
       }
     } catch {
-      lockWithFallback();
+      // Non-locked mousemove delta fallback continues steering seamlessly
     }
   }
 
