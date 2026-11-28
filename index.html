@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>Room FPV Drone — Полёт дрона по твоей комнате</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Subtle FPV Crosshair & Horizon (shown in FPV mode) -->
+      <div id="fpv-reticle" class="fpv-reticle hidden" aria-hidden="true">
+        <div class="horizon-bar" id="horizon-bar"></div>
+        <div class="center-dot"></div>
+      </div>
+
+      <!-- Top HUD Bar -->
+      <header class="hud-top">
+        <div class="hud-left-group">
+          <div class="hud-card hud-pos">
+            <div class="hud-label" id="hud-left1-label">ВЫСОТА</div>
+            <div class="hud-value mono" id="hud-alt">1.20 м</div>
+            <div class="hud-sub" id="hud-flight-mode">Стабилизация</div>
+          </div>
+
+          <div class="hud-card">
+            <div class="hud-label" id="hud-left2-label">СКОРОСТЬ</div>
+            <div class="hud-value mono" id="hud-speed">0.0 м/с</div>
+            <div class="hud-sub" id="hud-input-badge">Клавиатура + Мышь</div>
+          </div>
+        </div>
+
+        <div class="hud-center-group">
+          <div id="hud-game-bar" class="hud-card hud-game-bar hidden">
+            <div class="game-stat">
+              <span class="hud-label">ОЧКИ</span>
+              <strong class="mono game-score-val" id="game-score">0</strong>
+            </div>
+            <div class="game-stat">
+              <span class="hud-label">КОМБО</span>
+              <strong class="mono game-combo-val" id="game-combo">x1</strong>
+            </div>
+            <div class="game-stat">
+              <span class="hud-label">ВРЕМЯ</span>
+              <strong class="mono game-time-val" id="game-time">60.0с</strong>
+            </div>
+            <div class="game-stat">
+              <span class="hud-label">РЕКОРД</span>
+              <strong class="mono" id="game-best">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <div class="smart-switch-group" role="group" aria-label="Умный дом: освещение и приборы">
+            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-light" title="Включить / выключить свет и люстру (1)">
+              💡 Свет
+            </button>
+            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-tv" title="Включить / выключить телевизор (2)">
+              📺 ТВ
+            </button>
+            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-aquarium" title="Включить / выключить подсветку аквариума (3)">
+              🐠 Аквариум
+            </button>
+          </div>
+          <button type="button" class="pill-btn vehicle-btn" id="btn-vehicle-mode" title="Переключить: Дрон / Гоночки по комнате (T)">
+            🏎️ <span id="vehicle-btn-label">Гоночки</span>
+          </button>
+          <button type="button" class="pill-btn game-btn" id="btn-toggle-game" title="Запустить / остановить FPV-гонку по кольцам (G)">
+            🏁 <span id="game-btn-label">Игра: Кольца</span>
+          </button>
+          <button type="button" class="pill-btn" id="btn-camera" title="Сменить камеру (C)">
+            🎥 <span id="cam-label">За дроном</span>
+          </button>
+          <button type="button" class="pill-btn" id="btn-reset" title="Вернуть в центр комнаты (R)">
+            ↺ Центр
+          </button>
+          <button type="button" class="pill-btn" id="btn-mute" title="Звук винтов (M)">
+            🔊
+          </button>
+          <button type="button" class="pill-btn" id="btn-settings" title="Пульт, Геймпад и VR">
+            🎮 Пульт / VR
+          </button>
+        </div>
+      </header>
+
+      <!-- Floating Game Score Toast -->
+      <div id="game-toast" class="game-toast hidden" aria-live="polite"></div>
+
+      <!-- Center Countdown / Race Banner -->
+      <div id="race-banner" class="center-banner hidden" aria-live="assertive"></div>
+
+      <!-- Bottom HUD -->
+      <footer class="hud-bottom">
+        <div class="hud-card minimap-card">
+          <canvas id="minimap-canvas" width="210" height="135"></canvas>
+          <div class="minimap-caption" id="minimap-caption">Позиция дрона в комнате</div>
+        </div>
+
+        <div class="controls-hint" id="controls-hint">
+          <span><kbd>WASD</kbd> Полёт</span>
+          <span><kbd>Space</kbd>/<kbd>Shift</kbd> Высота</span>
+          <span><kbd>←→</kbd> / <b>Мышь</b> Поворот</span>
+          <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Свет · ТВ · Акв</span>
+          <span><kbd>G</kbd> Кольца · <kbd>T</kbd> Гоночки</span>
+        </div>
+
+        <div class="hud-card speedo-card">
+          <div class="gauge-label-row">
+            <span id="hud-gauge-label">ТЯГА ВИНТОВ (RPM)</span>
+            <span class="mono" id="hud-rpm-pct">45%</span>
+          </div>
+          <div class="boost-bar-bg">
+            <div class="boost-bar-fill" id="hud-rpm-fill"></div>
+          </div>
+          <div class="hud-sub" style="margin-top: 8px; text-align: right;" id="hud-coords">
+            X: 0.00 · Z: 0.00
+          </div>
+        </div>
+      </footer>
+
+      <!-- Start Overlay -->
+      <section id="start-overlay" class="overlay-screen">
+        <div class="hero-card">
+          <div class="hero-badge">FPV CINEWHOOP · ТВОЯ КОМНАТА В 3D</div>
+          <h1>ROOM FPV DRONE</h1>
+          <p class="hero-desc">
+            Свободный полёт мини-квадрокоптера по ровной 3D-модели твоей комнаты с запечёнными реальными фото-текстурами
+            и столкновениями с мебелью! Высокий FPS без артефактов, режимы FPV / RC-пилот, геймпад (Mode 2) и VR.
+          </p>
+
+          <div class="hero-grid">
+            <div class="hero-feat">
+              <strong>🚁 Шустрый RGB Мини-Дрон</strong>
+              <span>Компактный Cinewhoop с неоном и режимом 🏁 FPV-Кольца по всей комнате</span>
+            </div>
+            <div class="hero-feat">
+              <strong>🏎️ Гоночки по комнате</strong>
+              <span>Неоновая трасса с мостом над столиком, заездом в коридор и 3 соперниками!</span>
+            </div>
+            <div class="hero-feat">
+              <strong>💡 Умный свет и аквариум</strong>
+              <span>Свет / ТВ / Аквариум (1–3), живые пузырьки и звук фильтра, ночной режим и VR</span>
+            </div>
+          </div>
+
+          <div class="hero-buttons">
+            <button type="button" class="primary-btn" id="btn-start-flight">
+              🚁 ПОЛЁТ НА ДРОНЕ
+            </button>
+            <button type="button" class="secondary-btn game-start-btn" id="btn-start-game-now">
+              🏁 ДРОН: КОЛЬЦА
+            </button>
+            <button type="button" class="secondary-btn race-start-btn" id="btn-start-race-now">
+              🏎️ ГОНОЧКИ
+            </button>
+          </div>
+          <div id="loading-status" class="loading-status">Загрузка 3D-дрона и комнаты...</div>
+        </div>
+      </section>
+
+      <!-- Game Round Finished Overlay -->
+      <section id="game-finish-overlay" class="overlay-screen hidden">
+        <div class="hero-card">
+          <div class="hero-badge">🏁 ФИНИШ РАУНДА · FPV CINEWHOOP</div>
+          <h1 id="finish-title">ОТЛИЧНЫЙ ПОЛЁТ!</h1>
+          <div class="finish-stats">
+            <div>
+              <span>ОЧКИ</span>
+              <strong class="mono" id="fin-score" style="color: var(--accent);">0</strong>
+            </div>
+            <div>
+              <span>КОЛЬЦА / КРИСТАЛЛЫ</span>
+              <strong class="mono" id="fin-counts">0 / 0</strong>
+            </div>
+            <div>
+              <span>ЛУЧШИЙ РЕКОРД</span>
+              <strong class="mono" id="fin-best" style="color: #ffcf40;">0</strong>
+            </div>
+          </div>
+          <div class="hero-buttons">
+            <button type="button" class="primary-btn" id="btn-play-again">
+              🔄 СЫГРАТЬ ЕЩЁ
+            </button>
+            <button type="button" class="secondary-btn" id="btn-back-free">
+              🚁 СВОБОДНЫЙ ПОЛЁТ
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Native Modal Dialog for Controller, Splat Tuning & VR -->
+      <dialog id="settings-dialog" closedby="any" aria-labelledby="settings-title">
+        <div class="dialog-header">
+          <h1 id="settings-title">Настройки: Пульт / Геймпад, 3D-Скан и VR</h1>
+          <form method="dialog">
+            <button type="submit" value="close" class="icon-close" aria-label="Закрыть" autofocus>✕</button>
+          </form>
+        </div>
+
+        <div class="dialog-body">
+          <section class="settings-section">
+            <h2>🎮 Геймпад / FPV-пульт (Gamepad API)</h2>
+            <p class="status-line" id="gp-status">Устройство не обнаружено — подключи геймпад или FPV-пульт и нажми кнопку.</p>
+            <div class="axes-monitor" id="gp-axes-monitor"></div>
+
+            <div class="form-grid">
+              <label class="checkbox-row">
+                <input type="checkbox" id="cfg-mode2" checked />
+                <span>FPV Mode 2 (Левый стик: Высота/Поворот, Правый: Вперёд/Бок)</span>
+              </label>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="cfg-inv-pitch" />
+                <span>Инвертировать тангаж (Вперёд/Назад)</span>
+              </label>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="cfg-inv-throttle" />
+                <span>Инвертировать газ (Вверх/Вниз)</span>
+              </label>
+
+              <label>
+                <span>Мёртвая зона стиков: <strong id="val-deadzone">0.08</strong></span>
+                <input type="range" id="cfg-deadzone" min="0" max="0.25" step="0.01" value="0.08" />
+              </label>
+
+              <label>
+                <span>Чувствительность: <strong id="val-sens">1.00</strong></span>
+                <input type="range" id="cfg-sens" min="0.4" max="2.0" step="0.05" value="1.0" />
+              </label>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h2>📸 Комната и 🥽 VR (WebXR)</h2>
+            <div class="form-grid" style="margin-bottom: 12px;">
+              <label class="checkbox-row">
+                <input type="checkbox" id="cfg-collisions" checked />
+                <span>Твёрдая мебель и посадка на стол / диван / кровать</span>
+              </label>
+            </div>
+
+            <div class="vr-controls-row">
+              <div id="vr-button-slot"></div>
+              <button type="button" class="pill-btn" id="btn-vr-scale">
+                Режим VR: <strong id="vr-scale-label">FPV (на дроне)</strong>
+              </button>
+            </div>
+            <p class="hint-text">
+              В VR-шлеме клавиша <kbd>V</kbd> или кнопка A/X на контроллере переключает вид:
+              <em>полёт от первого лица на дроне</em> vs <em>RC-пилот стоя в комнате</em>.
+            </p>
+          </section>
+        </div>
+
+        <form method="dialog" class="dialog-footer">
+          <button type="button" class="secondary-btn" id="btn-reset-cfg">Сбросить</button>
+          <button type="submit" value="save" class="primary-btn">Готово</button>
+        </form>
+      </dialog>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

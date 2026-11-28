@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.tools/
+.work/
+Foto/
+blender/
+target/
+*.log
+*.blend
+*.blend1
+*.ply
