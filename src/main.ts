@@ -532,6 +532,53 @@ async function init() {
   };
   muteBtn.addEventListener('click', toggleMute);
 
+  // Fullscreen toggle (hides Android/Samsung navigation & address bar for true full-screen play!)
+  const appRoot = document.getElementById('app')! as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+  };
+  const docFs = document as Document & {
+    webkitFullscreenElement?: Element | null;
+    webkitExitFullscreen?: () => Promise<void> | void;
+  };
+  const btnFullscreen = document.getElementById('btn-fullscreen') as HTMLButtonElement;
+
+  const isFullscreen = () => Boolean(document.fullscreenElement || docFs.webkitFullscreenElement);
+  const syncFullscreenUi = () => {
+    const active = isFullscreen();
+    btnFullscreen.classList.toggle('fs-active', active);
+    btnFullscreen.setAttribute('aria-pressed', String(active));
+    btnFullscreen.title = active ? 'Выйти из полноэкранного режима' : 'Полноэкранный режим';
+    btnFullscreen.textContent = active ? '✕' : '⛶';
+    // Re-sync WebGL canvas size cleanly after Android browser bars hide/show
+    window.setTimeout(() => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }, 80);
+  };
+
+  const toggleFullscreen = async () => {
+    try {
+      if (isFullscreen()) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (docFs.webkitExitFullscreen) await docFs.webkitExitFullscreen();
+      } else {
+        if (appRoot.requestFullscreen) {
+          await appRoot.requestFullscreen({ navigationUI: 'hide' });
+        } else if (appRoot.webkitRequestFullscreen) {
+          await appRoot.webkitRequestFullscreen();
+        } else {
+          showSystemToast('ℹ️ Полный экран недоступен в этом браузере (на iPhone: Поделиться → На экран Домой)');
+        }
+      }
+    } catch {
+      showSystemToast('⚠️ Браузер не разрешил полноэкранный режим');
+    }
+  };
+  btnFullscreen.addEventListener('click', () => void toggleFullscreen());
+  document.addEventListener('fullscreenchange', syncFullscreenUi);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
+
   // Native <dialog> Settings Modal
   const settingsDialog = document.getElementById('settings-dialog') as HTMLDialogElement;
   document.getElementById('btn-settings')!.addEventListener('click', () => {
