@@ -9,3 +9,6 @@ target/
 *.blend
 *.blend1
 *.ply
+
+__pycache__/
+*.pyc

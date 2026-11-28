@@ -1,3 +1,5 @@
+import type { MobileDroneState } from './mobileControls';
+
 export interface DroneControlState {
   forward: number; // -1..+1 (W/S or Right Stick Y)
   strafe: number; // -1..+1 (A/D or Right Stick X)
@@ -39,8 +41,11 @@ export class DroneInputManager {
   private prevResetBtn = false;
   private prevVrBtn = false;
 
-  // Smooth mouse drag look/yaw
+  // Smooth mouse & single-finger touch drag look/yaw (uses clientX/Y deltas so mobile browsers work cleanly!)
   private dragging = false;
+  private dragPointerId: number | null = null;
+  private lastDragX = 0;
+  private lastDragY = 0;
   private mouseDx = 0;
   private mouseDy = 0;
 
@@ -56,22 +61,34 @@ export class DroneInputManager {
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.dragging = false;
+      this.dragPointerId = null;
     });
 
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button === 0) {
+      if (e.button === 0 && this.dragPointerId === null) {
         this.dragging = true;
+        this.dragPointerId = e.pointerId;
+        this.lastDragX = e.clientX;
+        this.lastDragY = e.clientY;
         canvas.setPointerCapture(e.pointerId);
       }
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!this.dragging) return;
-      this.mouseDx += e.movementX;
-      this.mouseDy += e.movementY;
+      if (!this.dragging || e.pointerId !== this.dragPointerId) return;
+      const dx = e.clientX - this.lastDragX;
+      const dy = e.clientY - this.lastDragY;
+      this.lastDragX = e.clientX;
+      this.lastDragY = e.clientY;
+      this.mouseDx += dx;
+      this.mouseDy += dy;
     });
-    canvas.addEventListener('pointerup', () => {
+    const endDrag = (e: PointerEvent) => {
+      if (e.pointerId !== this.dragPointerId) return;
       this.dragging = false;
-    });
+      this.dragPointerId = null;
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
   }
 
   private loadConfig(): DroneGamepadConfig {
@@ -134,7 +151,7 @@ export class DroneInputManager {
     return (Math.sign(val) * (Math.abs(val) - d)) / Math.max(1 - d, 0.01);
   }
 
-  public poll(xrSession: XRSession | null): DroneControlState {
+  public poll(xrSession: XRSession | null, mobile?: MobileDroneState): DroneControlState {
     // 1. Keyboard controls (super intuitive!)
     let forward = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
@@ -244,6 +261,16 @@ export class DroneInputManager {
       }
       if (vrNow && !this.prevVrBtn) vrModePressed = true;
       this.prevVrBtn = vrNow;
+    }
+
+    // 4. Mobile Touch Virtual Sticks + Gyroscope
+    if (mobile && mobile.active) {
+      if (Math.abs(mobile.forward) > 0.02) forward = Math.max(-1, Math.min(1, forward + mobile.forward));
+      if (Math.abs(mobile.strafe) > 0.02) strafe = Math.max(-1, Math.min(1, strafe + mobile.strafe));
+      if (Math.abs(mobile.vertical) > 0.02) vertical = Math.max(-1, Math.min(1, vertical + mobile.vertical));
+      if (Math.abs(mobile.yaw) > 0.02) yaw = Math.max(-1, Math.min(1, yaw + mobile.yaw));
+      if (mobile.turbo) turbo = true;
+      activeDevice = mobile.gyroActive ? 'Сенсор + Гироскоп' : 'Сенсорный экран';
     }
 
     return {

@@ -2,7 +2,7 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Room FPV Drone — Полёт дрона по твоей комнате</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -55,33 +55,37 @@
 
         <div class="hud-actions">
           <div class="smart-switch-group" role="group" aria-label="Умный дом: освещение и приборы">
-            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-light" title="Включить / выключить свет и люстру (1)">
-              💡 Свет
+            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-light" title="Включить / выключить свет и люстру (1)" aria-label="Свет и люстра">
+              <span aria-hidden="true">💡</span><span class="btn-text"> Свет</span>
             </button>
-            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-tv" title="Включить / выключить телевизор (2)">
-              📺 ТВ
+            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-tv" title="Включить / выключить телевизор (2)" aria-label="Телевизор">
+              <span aria-hidden="true">📺</span><span class="btn-text"> ТВ</span>
             </button>
-            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-aquarium" title="Включить / выключить подсветку аквариума (3)">
-              🐠 Аквариум
+            <button type="button" class="pill-btn smart-btn smart-on" id="btn-toggle-aquarium" title="Включить / выключить подсветку аквариума (3)" aria-label="Аквариум">
+              <span aria-hidden="true">🐠</span><span class="btn-text"> Аквариум</span>
             </button>
           </div>
-          <button type="button" class="pill-btn vehicle-btn" id="btn-vehicle-mode" title="Переключить: Дрон / Гоночки по комнате (T)">
-            🏎️ <span id="vehicle-btn-label">Гоночки</span>
+          <button type="button" class="pill-btn vehicle-btn" id="btn-vehicle-mode" title="Переключить: Дрон / Гоночки по комнате (T)" aria-label="Переключить дрон и гоночки">
+            🏎️ <span id="vehicle-btn-label" class="btn-text">Гоночки</span>
           </button>
-          <button type="button" class="pill-btn game-btn" id="btn-toggle-game" title="Запустить / остановить FPV-гонку по кольцам (G)">
-            🏁 <span id="game-btn-label">Игра: Кольца</span>
+          <button type="button" class="pill-btn game-btn" id="btn-toggle-game" title="Запустить / остановить FPV-гонку по кольцам (G)" aria-label="Игра Кольца">
+            🏁 <span id="game-btn-label" class="btn-text">Игра: Кольца</span>
           </button>
-          <button type="button" class="pill-btn" id="btn-camera" title="Сменить камеру (C)">
-            🎥 <span id="cam-label">За дроном</span>
+          <button type="button" class="pill-btn gyro-btn" id="btn-toggle-gyro" title="Управление наклоном телефона (Гироскоп)" aria-label="Гироскоп">
+            <span class="gyro-ring" aria-hidden="true"><span class="gyro-dot" id="gyro-tilt-dot"></span></span>
+            <span id="gyro-btn-label">Гиро</span>
           </button>
-          <button type="button" class="pill-btn" id="btn-reset" title="Вернуть в центр комнаты (R)">
-            ↺ Центр
+          <button type="button" class="pill-btn" id="btn-camera" title="Сменить камеру (C)" aria-label="Сменить камеру">
+            🎥 <span id="cam-label" class="btn-text">За дроном</span>
           </button>
-          <button type="button" class="pill-btn" id="btn-mute" title="Звук винтов (M)">
+          <button type="button" class="pill-btn" id="btn-reset" title="Вернуть в центр комнаты (R)" aria-label="Сброс позиции">
+            ↺<span class="btn-text"> Центр</span>
+          </button>
+          <button type="button" class="pill-btn" id="btn-mute" title="Звук (M)" aria-label="Включить или выключить звук">
             🔊
           </button>
-          <button type="button" class="pill-btn" id="btn-settings" title="Пульт, Геймпад и VR">
-            🎮 Пульт / VR
+          <button type="button" class="pill-btn" id="btn-settings" title="Пульт, Геймпад, Телефон и VR" aria-label="Настройки">
+            ⚙️<span class="btn-text"> Пульт / VR</span>
           </button>
         </div>
       </header>
@@ -91,6 +95,57 @@
 
       <!-- Center Countdown / Race Banner -->
       <div id="race-banner" class="center-banner hidden" aria-live="assertive"></div>
+
+      <!-- Adaptive Mobile Multi-Touch Controls (auto-shown on phones/tablets) -->
+      <div id="mobile-controls" class="mobile-controls hidden" aria-label="Сенсорное управление">
+        <!-- Drone Dual Virtual FPV Sticks (Mode 2) -->
+        <div id="touch-drone-layer" class="touch-layer">
+          <div class="touch-zone touch-left">
+            <div class="vstick" id="stick-left" aria-label="Высота и поворот">
+              <span class="vstick-lbl lbl-top">▲ ВЫСОТА</span>
+              <span class="vstick-lbl lbl-bot">▼ ВНИЗ</span>
+              <span class="vstick-lbl lbl-left">◀</span>
+              <span class="vstick-lbl lbl-right">▶</span>
+              <div class="vstick-knob" id="stick-left-knob"></div>
+            </div>
+          </div>
+
+          <div class="touch-zone touch-right">
+            <button type="button" class="touch-pill-action" id="touch-drone-turbo" aria-label="Турбо ускорение">
+              ⚡ ТУРБО
+            </button>
+            <div class="vstick" id="stick-right" aria-label="Вперёд, назад и боком">
+              <span class="vstick-lbl lbl-top">▲ ВПЕРЁД</span>
+              <span class="vstick-lbl lbl-bot">▼ НАЗАД</span>
+              <span class="vstick-lbl lbl-left">◀</span>
+              <span class="vstick-lbl lbl-right">▶</span>
+              <div class="vstick-knob" id="stick-right-knob"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Race Mode Steering Pads & Gas/Brake/Drift Pedals -->
+        <div id="touch-race-layer" class="touch-layer hidden">
+          <div class="touch-zone touch-left touch-steer-row">
+            <button type="button" class="touch-steer-btn" id="touch-race-left" aria-label="Руль влево">◀</button>
+            <button type="button" class="touch-steer-btn" id="touch-race-right" aria-label="Руль вправо">▶</button>
+          </div>
+
+          <div class="touch-zone touch-right touch-pedal-col">
+            <button type="button" class="touch-pill-action drift-btn" id="touch-race-drift" aria-label="Дрифт">
+              🔥 ДРИФТ
+            </button>
+            <div class="touch-pedal-row">
+              <button type="button" class="touch-pedal brake-pedal" id="touch-race-brake" aria-label="Тормоз и задний ход">
+                ТОРМОЗ
+              </button>
+              <button type="button" class="touch-pedal gas-pedal" id="touch-race-gas" aria-label="Газ">
+                ГАЗ
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- Bottom HUD -->
       <footer class="hud-bottom">
@@ -240,6 +295,10 @@
               <label class="checkbox-row">
                 <input type="checkbox" id="cfg-collisions" checked />
                 <span>Твёрдая мебель и посадка на стол / диван / кровать</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="cfg-touch-ui" />
+                <span>📱 Показывать экранные стики и кнопки (для телефона / теста)</span>
               </label>
             </div>
 

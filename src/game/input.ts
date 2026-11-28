@@ -1,3 +1,4 @@
+import type { MobileRaceState } from './mobileControls';
 import type { ControlState, GamepadConfig } from './types';
 
 const STORAGE_KEY = 'room_gp_gamepad_cfg_v1';
@@ -101,7 +102,7 @@ export class InputManager {
     return Math.max(0, Math.min(1, norm));
   }
 
-  public poll(xrSession: XRSession | null): ControlState {
+  public poll(xrSession: XRSession | null, mobile?: MobileRaceState): ControlState {
     // 1. Keyboard baseline
     let kbSteer = 0;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) kbSteer -= 1;
@@ -226,6 +227,15 @@ export class InputManager {
       }
       if (vrVrScaleNow && !this.prevVrBtn) vrScalePressed = true;
       this.prevVrBtn = vrVrScaleNow;
+    }
+
+    // 4. Mobile Touch Steering/Pedals + Gyroscope Steering Wheel
+    if (mobile && mobile.active) {
+      if (Math.abs(mobile.steer) > Math.abs(steer)) steer = mobile.steer;
+      throttle = Math.max(throttle, mobile.throttle);
+      brake = Math.max(brake, mobile.brake);
+      drift = drift || mobile.drift;
+      activeDevice = mobile.gyroActive ? 'Сенсор + Гироскоп' : 'Сенсорный экран';
     }
 
     return {

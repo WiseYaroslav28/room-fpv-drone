@@ -8,6 +8,13 @@
   --accent-warm: #ff6a1a;
   --danger: #ff3b4f;
   --radius: 14px;
+  --target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
 }
 
 * {
@@ -21,12 +28,16 @@ body,
 #app {
   width: 100%;
   height: 100%;
+  width: 100dvw;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #game-canvas {
@@ -34,6 +45,7 @@ body,
   width: 100%;
   height: 100%;
   cursor: grab;
+  touch-action: none;
 }
 
 #game-canvas:active {
@@ -75,25 +87,27 @@ body,
   font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
 }
 
-/* HUD Layout */
+/* HUD Layout (safe-area aware for notches & system gesture bars) */
 .hud-top {
   position: fixed;
-  top: 14px;
-  left: 16px;
-  right: 16px;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: max(12px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) 0 max(14px, env(safe-area-inset-left, 0px));
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   pointer-events: none;
   z-index: 10;
 }
 
 .hud-bottom {
   position: fixed;
-  bottom: 16px;
-  left: 16px;
-  right: 16px;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 0 max(14px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -439,10 +453,13 @@ kbd {
 
 .hero-card {
   width: min(620px, 100%);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: rgba(15, 20, 31, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 22px;
-  padding: 28px 30px;
+  padding: clamp(16px, 2.5vw, 28px) clamp(16px, 3vw, 30px);
   text-align: center;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
 }
@@ -457,21 +474,23 @@ kbd {
   border: 1px solid rgba(0, 229, 255, 0.35);
   border-radius: 999px;
   padding: 5px 12px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .hero-card h1 {
-  font-size: clamp(30px, 5vw, 44px);
+  font-size: clamp(1.5rem, 1rem + 3vw, 2.6rem);
   font-weight: 900;
   letter-spacing: 0.04em;
   margin-bottom: 10px;
+  text-wrap: balance;
 }
 
 .hero-desc {
   color: #c8d3e6;
-  font-size: 15px;
-  line-height: 1.5;
-  margin-bottom: 20px;
+  font-size: clamp(0.85rem, 0.78rem + 0.4vw, 0.96rem);
+  line-height: 1.48;
+  margin-bottom: 18px;
+  text-wrap: pretty;
 }
 
 .hero-grid {
@@ -741,12 +760,349 @@ dialog::backdrop {
   border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+/* Gyroscope HUD button + live tilt bubble */
+.pill-btn.gyro-btn {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  border-color: rgba(168, 85, 247, 0.52);
+  background: rgba(24, 18, 42, 0.78);
+  color: #e9d5ff;
+}
+
+body.is-touch .pill-btn.gyro-btn {
+  display: inline-flex;
+}
+
+.pill-btn.gyro-btn.active {
+  border-color: rgba(0, 240, 255, 0.9);
+  background: linear-gradient(135deg, rgba(0, 210, 255, 0.34), rgba(168, 85, 247, 0.34));
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.38);
+}
+
+.gyro-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.gyro-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #00f0ff;
+  box-shadow: 0 0 8px #00f0ff;
+  transition: transform 0.06s linear;
+}
+
+/* Adaptive Mobile Multi-Touch Overlay (Virtual Sticks + Race Pedals) */
+.mobile-controls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  touch-action: none;
+}
+
+.touch-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+
+.touch-zone {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  touch-action: none;
+}
+
+.vstick {
+  position: relative;
+  width: clamp(114px, 26vmin, 140px);
+  height: clamp(114px, 26vmin, 140px);
+  border-radius: 50%;
+  background: radial-gradient(circle at center, rgba(16, 26, 42, 0.42), rgba(10, 15, 25, 0.62));
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  touch-action: none;
+}
+
+.vstick.active {
+  border-color: rgba(0, 229, 255, 0.85);
+  box-shadow: 0 0 24px rgba(0, 229, 255, 0.35);
+}
+
+.vstick-knob {
+  width: 44%;
+  height: 44%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(0, 240, 255, 0.9), rgba(0, 120, 220, 0.78));
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 4px 16px rgba(0, 229, 255, 0.55);
+  pointer-events: none;
+}
+
+.vstick-lbl {
+  position: absolute;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.62);
+  pointer-events: none;
+}
+
+.vstick-lbl.lbl-top { top: 8px; }
+.vstick-lbl.lbl-bot { bottom: 8px; }
+.vstick-lbl.lbl-left { left: 9px; font-size: 11px; }
+.vstick-lbl.lbl-right { right: 9px; font-size: 11px; }
+
+.touch-pill-action {
+  min-width: 92px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(0, 229, 255, 0.72);
+  background: rgba(12, 22, 38, 0.74);
+  color: #e6fbff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  backdrop-filter: blur(8px);
+  touch-action: none;
+}
+
+.touch-pill-action.drift-btn {
+  border-color: rgba(255, 130, 40, 0.85);
+  color: #ffebd6;
+}
+
+.touch-pill-action.pressed {
+  transform: scale(0.94);
+  background: rgba(0, 210, 255, 0.42);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.55);
+}
+
+.touch-pill-action.drift-btn.pressed {
+  background: rgba(255, 110, 30, 0.5);
+  box-shadow: 0 0 18px rgba(255, 110, 30, 0.55);
+}
+
+/* Race Mode Touch Buttons */
+.touch-steer-row {
+  flex-direction: row;
+  gap: 12px;
+}
+
+.touch-steer-btn {
+  width: clamp(64px, 16vmin, 78px);
+  height: clamp(64px, 16vmin, 78px);
+  border-radius: 20px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  background: rgba(14, 20, 34, 0.68);
+  color: #fff;
+  font-size: 26px;
+  font-weight: 900;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+  touch-action: none;
+}
+
+.touch-steer-btn.pressed {
+  transform: scale(0.93);
+  border-color: var(--accent);
+  background: rgba(0, 210, 255, 0.35);
+}
+
+.touch-pedal-col {
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.touch-pedal-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.touch-pedal {
+  min-width: 68px;
+  height: clamp(68px, 18vmin, 88px);
+  padding: 0 14px;
+  border-radius: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+  touch-action: none;
+}
+
+.touch-pedal.gas-pedal {
+  min-width: 82px;
+  height: clamp(82px, 21vmin, 102px);
+  border-color: rgba(34, 211, 130, 0.85);
+  background: linear-gradient(180deg, rgba(22, 163, 74, 0.56), rgba(14, 70, 42, 0.76));
+}
+
+.touch-pedal.brake-pedal {
+  border-color: rgba(255, 77, 99, 0.8);
+  background: linear-gradient(180deg, rgba(225, 29, 72, 0.52), rgba(90, 16, 36, 0.74));
+}
+
+.touch-pedal.pressed {
+  transform: scale(0.94);
+  filter: brightness(1.3);
+}
+
+/* Mobile & Compact Screen Responsive HUD (Samsung S23 Portrait & Landscape!) */
+@media (pointer: coarse), (max-width: 900px), (max-height: 520px) {
+  .hud-top {
+    gap: 6px;
+    padding: max(8px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 0 max(10px, env(safe-area-inset-left, 0px));
+  }
+
+  .hud-left-group {
+    gap: 6px;
+  }
+
+  .hud-card {
+    padding: 5px 9px;
+    border-radius: 11px;
+  }
+
+  .hud-label {
+    font-size: 9px;
+  }
+
+  .hud-value {
+    font-size: clamp(0.95rem, 0.75rem + 1.2vw, 1.35rem);
+  }
+
+  .hud-sub {
+    display: none;
+  }
+
+  .hud-actions {
+    gap: 5px;
+    max-width: 68%;
+  }
+
+  .pill-btn {
+    min-width: var(--target-size);
+    min-height: var(--target-size);
+    padding: 5px 9px;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pill-btn .btn-text {
+    display: none;
+  }
+
+  .smart-switch-group {
+    gap: 4px;
+  }
+
+  .pill-btn.smart-btn {
+    padding: 5px 8px;
+    font-size: 14px;
+  }
+
+  .pill-btn.gyro-btn {
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+
+  .hud-game-bar {
+    gap: 10px;
+    padding: 5px 10px;
+  }
+
+  .game-stat {
+    min-width: 40px;
+  }
+
+  .game-stat strong {
+    font-size: 14px;
+  }
+
+  .game-toast {
+    top: max(62px, calc(env(safe-area-inset-top, 0px) + 56px));
+    font-size: 13px;
+    padding: 6px 14px;
+    max-width: 90dvw;
+    text-align: center;
+  }
+
+  .controls-hint {
+    display: none;
+  }
+}
+
+/* Keep bottom left/right completely clear for touch sticks & pedals on mobile */
+body.is-touch .hud-bottom {
+  display: none;
+}
+
 @media (max-width: 760px) {
   .hero-grid,
   .form-grid {
     grid-template-columns: 1fr;
   }
-  .controls-hint {
+
+  .hero-feat {
+    padding: 9px 11px;
+  }
+
+  .primary-btn,
+  .secondary-btn {
+    padding: 11px 16px;
+    font-size: 13px;
+  }
+}
+
+@media (max-height: 460px) {
+  .hero-desc {
     display: none;
+  }
+  .hero-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .hero-feat {
+    padding: 7px 8px;
+    font-size: 11px;
+  }
+  .hero-card h1 {
+    font-size: 1.45rem;
+    margin-bottom: 6px;
+  }
+  .vstick {
+    width: 106px;
+    height: 106px;
   }
 }

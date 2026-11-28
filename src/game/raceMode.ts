@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { AI_PRESETS, AiRacer, MINI_KART_SCALE } from './ai';
 import { KartAudio } from './audio';
 import { InputManager } from './input';
+import type { MobileRaceState } from './mobileControls';
 import { ParticleSystem } from './particles';
 import { KartPhysics } from './physics';
 import type { TrackData } from './types';
@@ -207,6 +208,7 @@ export class RoomRaceMode {
     camera: THREE.PerspectiveCamera,
     nightAmount: number,
     dialogOpen: boolean,
+    mobileInput?: MobileRaceState,
   ): RaceHudUpdate {
     this.elapsed += dt;
     if (!this.active || !this.physics || !this.trackData) {
@@ -229,7 +231,7 @@ export class RoomRaceMode {
       this.playerHeadlight.intensity = THREE.MathUtils.lerp(0.3, 2.8, nightAmount);
     }
 
-    const ctrl = this.input.poll(xrSession);
+    const ctrl = this.input.poll(xrSession, mobileInput);
     if (ctrl.cameraPressed && !dialogOpen) this.cycleCamera();
     if (ctrl.resetPressed && !dialogOpen) this.resetKart();
 

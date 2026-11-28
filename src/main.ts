@@ -7,6 +7,7 @@ import { DroneAudio } from './game/droneAudio';
 import { FpvRingGame } from './game/droneGame';
 import { DroneInputManager } from './game/droneInput';
 import { DronePhysics } from './game/dronePhysics';
+import { MobileControls } from './game/mobileControls';
 import { RoomRaceMode } from './game/raceMode';
 
 type DroneCamMode = 'chase' | 'fpv' | 'pilot';
@@ -297,7 +298,7 @@ async function init() {
     btn.addEventListener('click', () => btn.blur());
   });
 
-  // 6. Flight, FPV Ring Game & Elevated Micro-Kart Race Mode
+  // 6. Flight, FPV Ring Game, Elevated Micro-Kart Race Mode & Adaptive Mobile/Gyro Controls
   const audio = new DroneAudio();
   const fpvGame = new FpvRingGame(scene, audio);
   const raceMode = new RoomRaceMode(scene);
@@ -305,6 +306,14 @@ async function init() {
   const physics = new DronePhysics();
   physics.setColliders(colliders);
   physics.reset();
+
+  let systemToast = '';
+  let systemToastTimer = 0;
+  const showSystemToast = (msg: string) => {
+    systemToast = msg;
+    systemToastTimer = 2.4;
+  };
+  const mobileControls = new MobileControls(showSystemToast);
 
   let vehicleMode: VehicleMode = 'drone';
   let flying = false;
@@ -418,7 +427,7 @@ async function init() {
     physics.reset();
 
     btnVehicle.classList.remove('racing');
-    btnVehicle.innerHTML = '🏎️ <span id="vehicle-btn-label">Гоночки</span>';
+    btnVehicle.innerHTML = '🏎️ <span id="vehicle-btn-label" class="btn-text">Гоночки</span>';
     btnToggleGame.classList.remove('hidden');
     hudLeft1Label.textContent = 'ВЫСОТА';
     hudLeft2Label.textContent = 'СКОРОСТЬ';
@@ -459,7 +468,7 @@ async function init() {
 
     raceMode.startRace();
     btnVehicle.classList.add('racing');
-    btnVehicle.innerHTML = '🚁 <span id="vehicle-btn-label">К дрону</span>';
+    btnVehicle.innerHTML = '🚁 <span id="vehicle-btn-label" class="btn-text">К дрону</span>';
     btnToggleGame.classList.add('hidden');
     hudLeft1Label.textContent = 'МЕСТО / КРУГ';
     hudLeft2Label.textContent = 'СКОРОСТЬ';
@@ -565,6 +574,7 @@ async function init() {
   const chkInvPitch = document.getElementById('cfg-inv-pitch') as HTMLInputElement;
   const chkInvThrot = document.getElementById('cfg-inv-throttle') as HTMLInputElement;
   const chkCollisions = document.getElementById('cfg-collisions') as HTMLInputElement;
+  const chkTouchUi = document.getElementById('cfg-touch-ui') as HTMLInputElement;
   const rngDz = document.getElementById('cfg-deadzone') as HTMLInputElement;
   const rngSens = document.getElementById('cfg-sens') as HTMLInputElement;
   const valDz = document.getElementById('val-deadzone')!;
@@ -577,6 +587,7 @@ async function init() {
     chkInvPitch.checked = input.config.invertPitch;
     chkInvThrot.checked = input.config.invertThrottle;
     chkCollisions.checked = physics.collisionsEnabled;
+    chkTouchUi.checked = mobileControls.forceVisible || mobileControls.isTouchDevice;
     rngDz.value = String(input.config.deadzone);
     rngSens.value = String(input.config.sensitivity);
     valDz.textContent = input.config.deadzone.toFixed(2);
@@ -588,6 +599,7 @@ async function init() {
     input.config.invertPitch = chkInvPitch.checked;
     input.config.invertThrottle = chkInvThrot.checked;
     physics.collisionsEnabled = chkCollisions.checked;
+    mobileControls.setForceVisible(chkTouchUi.checked);
     input.config.deadzone = Number(rngDz.value);
     input.config.sensitivity = Number(rngSens.value);
     valDz.textContent = input.config.deadzone.toFixed(2);
@@ -595,7 +607,7 @@ async function init() {
     input.saveConfig();
   };
 
-  [chkMode2, chkInvPitch, chkInvThrot, chkCollisions, rngDz, rngSens].forEach((el) => {
+  [chkMode2, chkInvPitch, chkInvThrot, chkCollisions, chkTouchUi, rngDz, rngSens].forEach((el) => {
     el.addEventListener('input', saveSettings);
     el.addEventListener('change', saveSettings);
   });
@@ -789,10 +801,25 @@ async function init() {
     droneRgbLight.intensity = vehicleMode === 'drone' ? THREE.MathUtils.lerp(0.35, 1.65, nightAmt) : 0.0;
     droneSpot.intensity = vehicleMode === 'drone' ? THREE.MathUtils.lerp(0.65, 3.3, nightAmt) : 0.0;
 
+    // Sync mobile touch overlay visibility & system toast timer (e.g. Gyro calibration notices)
+    const showTouch = flying && !settingsDialog.open && !finishOverlayShown && !isVr;
+    mobileControls.setMode(vehicleMode, showTouch);
+    if (systemToastTimer > 0) {
+      systemToastTimer = Math.max(0, systemToastTimer - dt);
+      if (systemToastTimer === 0) systemToast = '';
+    }
+
     // 4. Branch cleanly between RACING KART mode and DRONE mode (mutually exclusive engine audio!)
     if (vehicleMode === 'race') {
       audio.setDroneSilent(true);
-      const rh = raceMode.step(dt, renderer.xr.getSession(), camera, nightAmt, settingsDialog.open);
+      const rh = raceMode.step(
+        dt,
+        renderer.xr.getSession(),
+        camera,
+        nightAmt,
+        settingsDialog.open,
+        mobileControls.getRaceState(),
+      );
       hudAlt.textContent = `${rh.position}/${rh.totalRacers}`;
       hudFlightMode.textContent = `Круг ${rh.lap} из ${rh.totalLaps}`;
       hudSpeed.textContent = `${rh.speedKmh} км/ч`;
@@ -800,6 +827,13 @@ async function init() {
       hudRpmPct.textContent = `${rh.boostPct}%`;
       hudRpmFill.style.width = `${rh.boostPct}%`;
       hudCoords.textContent = `Время: ${rh.raceTime.toFixed(1)}с`;
+
+      if (systemToast) {
+        elGameToast.textContent = systemToast;
+        elGameToast.classList.remove('hidden');
+      } else {
+        elGameToast.classList.add('hidden');
+      }
 
       if (rh.bannerText) {
         raceBanner.textContent = rh.bannerText;
@@ -829,7 +863,7 @@ async function init() {
     // --- DRONE FLIGHT MODE ---
     raceMode.audio.setSilent(true);
     audio.setDroneSilent(!flying || raceLoading);
-    const ctrl = input.poll(renderer.xr.getSession());
+    const ctrl = input.poll(renderer.xr.getSession(), mobileControls.getDroneState());
 
     if (settingsDialog.open) {
       if (input.connectedGamepadName) {
@@ -884,19 +918,20 @@ async function init() {
     // Update FPV Ring & Crystal Mini-Game
     const isFpvNow = camMode === 'fpv' || (isVr && vrMode === 'fpv');
     const gameHud = fpvGame.update(dt, droneVec, !isFpvNow);
+    const toastToShow = systemToast || (gameHud.active ? gameHud.toast : '');
+    if (toastToShow) {
+      elGameToast.textContent = toastToShow;
+      elGameToast.classList.remove('hidden');
+    } else {
+      elGameToast.classList.add('hidden');
+    }
+
     if (gameHud.active) {
       elGameScore.textContent = String(gameHud.score);
       elGameCombo.textContent = `x${gameHud.combo}`;
       elGameTime.textContent = `${gameHud.timeLeft.toFixed(1)}с`;
       elGameTime.classList.toggle('low', gameHud.timeLeft <= 10.0);
       elGameBest.textContent = String(gameHud.bestScore);
-
-      if (gameHud.toast) {
-        elGameToast.textContent = gameHud.toast;
-        elGameToast.classList.remove('hidden');
-      } else {
-        elGameToast.classList.add('hidden');
-      }
 
       if (gameHud.finished && !finishOverlayShown) {
         finishOverlayShown = true;
