@@ -40,6 +40,7 @@ export class DroneInputManager {
   private prevCamBtn = false;
   private prevResetBtn = false;
   private prevVrBtn = false;
+  private prevXrResetBtn = false;
 
   // Smooth mouse drag with Pointer Lock (keeps OS cursor frozen in place & never escapes onto a 2nd monitor!)
   // plus single-finger touch drag fallback using clientX/Y deltas for mobile browsers.
@@ -394,6 +395,7 @@ export class DroneInputManager {
     // 3. WebXR VR Hand Controllers
     if (xrSession) {
       let vrNow = false;
+      let xrResetNow = false;
       for (const src of xrSession.inputSources) {
         const gp = src.gamepad;
         if (!gp) continue;
@@ -403,16 +405,23 @@ export class DroneInputManager {
           if (Math.abs(ax) > 0.01) yaw = ax;
           if (Math.abs(ay) > 0.01) vertical = -ay;
           if (gp.buttons[4]?.pressed) vrNow = true;
+          if (gp.buttons[5]?.pressed) xrResetNow = true;
         } else if (src.handedness === 'right') {
           if (Math.abs(ax) > 0.01) strafe = ax;
           if (Math.abs(ay) > 0.01) forward = -ay;
           if ((gp.buttons[0]?.value ?? 0) > 0.4) turbo = true;
           if (gp.buttons[4]?.pressed) vrNow = true;
+          if (gp.buttons[5]?.pressed) xrResetNow = true;
         }
         if (Math.abs(ax) + Math.abs(ay) > 0.05) activeDevice = 'VR Контроллеры';
       }
       if (vrNow && !this.prevVrBtn) vrModePressed = true;
+      if (xrResetNow && !this.prevXrResetBtn) resetPressed = true;
       this.prevVrBtn = vrNow;
+      this.prevXrResetBtn = xrResetNow;
+    } else {
+      this.prevVrBtn = false;
+      this.prevXrResetBtn = false;
     }
 
     // 4. Mobile Touch Virtual Sticks + Gyroscope

@@ -481,7 +481,43 @@ async function init() {
   vrBtn.style.border = 'none';
   vrBtn.style.fontWeight = '700';
   vrBtn.style.opacity = '1';
+  vrBtn.addEventListener('click', () => audio.unlock(), true);
   vrSlot.appendChild(vrBtn);
+
+  const btnVrQuick = document.getElementById('btn-vr-quick') as HTMLButtonElement;
+  const btnStartVr = document.getElementById('btn-start-vr') as HTMLButtonElement;
+  let vrSupported = false;
+
+  const syncVrButtonUi = () => {
+    btnVrQuick.classList.toggle('vr-supported', vrSupported);
+    btnVrQuick.classList.toggle('vr-active', isVr);
+    btnVrQuick.setAttribute('aria-pressed', String(isVr));
+    btnVrQuick.innerHTML = isVr
+      ? '✕<span class="btn-text"> Выход VR</span>'
+      : '🥽<span class="btn-text"> VR</span>';
+
+    btnStartVr.classList.toggle('vr-supported', vrSupported);
+    btnStartVr.classList.toggle('vr-active', isVr);
+    btnStartVr.setAttribute('aria-pressed', String(isVr));
+    btnStartVr.textContent = isVr ? '✕ ВЫЙТИ ИЗ VR' : '🥽 ВОЙТИ В VR';
+  };
+
+  if ('xr' in navigator && navigator.xr) {
+    navigator.xr
+      .isSessionSupported('immersive-vr')
+      .then((ok) => {
+        vrSupported = ok;
+        syncVrButtonUi();
+      })
+      .catch(() => {
+        vrSupported = false;
+        syncVrButtonUi();
+      });
+  }
+
+  const vrHeadLocal = new THREE.Vector3(0, 1.5, 0);
+  const vrHeadWorldOffset = new THREE.Vector3();
+  const vrUpAxis = new THREE.Vector3(0, 1, 0);
 
   const syncVisibility = () => {
     if (vehicleMode === 'race') {
@@ -496,17 +532,6 @@ async function init() {
     droneHeadlightGroup.visible = !isFpv && droneHeadlightOn;
     fpvReticle.classList.toggle('hidden', !flying || !isFpv || isVr);
   };
-
-  renderer.xr.addEventListener('sessionstart', () => {
-    isVr = true;
-    syncVisibility();
-  });
-  renderer.xr.addEventListener('sessionend', () => {
-    isVr = false;
-    vrRig.position.set(0, 0, 0);
-    vrRig.rotation.set(0, 0, 0);
-    syncVisibility();
-  });
 
   // Smart Room & Drone Device Switch Handlers
   const toggleLight = (notify = false) => {
@@ -898,6 +923,50 @@ async function init() {
     syncVisibility();
   });
 
+  const requestQuickVr = () => {
+    audio.unlock();
+    if (vrSupported || isVr) {
+      vrBtn.click();
+    } else {
+      const msg = window.isSecureContext
+        ? 'ℹ️ WebXR не найден — открой ссылку в браузере VR-шлема (PICO / Quest)'
+        : '⚠️ Для VR (WebXR) нужен HTTPS — открой сайт по https://';
+      showSystemToast(msg);
+    }
+  };
+  btnVrQuick.addEventListener('click', requestQuickVr);
+  btnStartVr.addEventListener('click', requestQuickVr);
+
+  const lightsPopoverEl = document.getElementById('lights-popover') as (HTMLElement & {
+    hidePopover?: () => void;
+  }) | null;
+
+  renderer.xr.addEventListener('sessionstart', () => {
+    isVr = true;
+    input.releasePointerLock();
+    if (settingsDialog.open) settingsDialog.close();
+    try {
+      lightsPopoverEl?.hidePopover?.();
+    } catch {
+      // Ignore if popover is already closed or unsupported
+    }
+    audio.unlock();
+    if (!flying || (vehicleMode === 'drone' && fpvGame.finished)) {
+      enterDroneMode(false);
+    }
+    smoothedVrYaw = physics.yaw;
+    vrHeadLocal.set(0, 1.5, 0);
+    syncVisibility();
+    syncVrButtonUi();
+  });
+  renderer.xr.addEventListener('sessionend', () => {
+    isVr = false;
+    vrRig.position.set(0, 0, 0);
+    vrRig.rotation.set(0, 0, 0);
+    syncVisibility();
+    syncVrButtonUi();
+  });
+
   document.getElementById('btn-reset-cfg')!.addEventListener('click', () => {
     input.resetConfig();
     physics.collisionsEnabled = true;
@@ -1040,7 +1109,7 @@ async function init() {
   let prevTime = performance.now();
   let orbitAng = 2.15;
 
-  renderer.setAnimationLoop((now) => {
+  renderer.setAnimationLoop((now, frame?: XRFrame) => {
     const dt = Math.min(0.05, Math.max(0.001, (now - prevTime) / 1000));
     prevTime = now;
     const nowSec = now * 0.001;
@@ -1138,6 +1207,10 @@ async function init() {
       if (kp) {
         audio.updateAquariumAmbience(dt, kp.distanceTo(aquariumLife.center), true);
       }
+      if (isVr) {
+        vrRig.position.set(-1.05, 0.0, 0.55);
+        vrRig.rotation.set(0, 0, 0);
+      }
       drawMinimap(null, [], nowSec);
       renderer.render(scene, camera);
       return;
@@ -1234,8 +1307,21 @@ async function init() {
       if (vrMode === 'fpv') {
         const diff = Math.atan2(Math.sin(physics.yaw - smoothedVrYaw), Math.cos(physics.yaw - smoothedVrYaw));
         smoothedVrYaw += diff * Math.min(1, dt * 8);
-        vrRig.position.set(physics.x, physics.y + 0.025, physics.z);
-        vrRig.rotation.set(0, smoothedVrYaw + Math.PI, 0);
+        const rigYaw = smoothedVrYaw + Math.PI;
+        const refSpace = renderer.xr.getReferenceSpace();
+        const pose = frame && refSpace ? frame.getViewerPose(refSpace) : null;
+        if (pose) {
+          const p = pose.transform.position;
+          vrHeadLocal.set(p.x, p.y, p.z);
+        }
+        // Compensate local-floor standing/seated head offset so eyes sit exactly on the drone
+        vrHeadWorldOffset.copy(vrHeadLocal).applyAxisAngle(vrUpAxis, rigYaw);
+        vrRig.position.set(
+          physics.x - vrHeadWorldOffset.x,
+          physics.y + 0.025 - vrHeadWorldOffset.y,
+          physics.z - vrHeadWorldOffset.z,
+        );
+        vrRig.rotation.set(0, rigYaw, 0);
       } else {
         vrRig.position.set(-1.05, 0.0, 0.55);
         vrRig.rotation.set(0, 0, 0);
